@@ -216,3 +216,51 @@ test('mobile visibilitychange pauses LAN on background and resumes with poll on 
   clearTimeout(store.lanTimer);
   clearTimeout(store.timer);
 });
+
+test('persist automatically merges revisions when external CLI/MCP advances localGeneration', async () => {
+  let saved = null, generation = 0;
+  const invoke = async (name, args) => {
+    if (name === 'storage_load') return saved;
+    if (name === 'storage_save') {
+      if (args.expectedGeneration !== generation) {
+        throw new Error('另一个应用实例已修改数据，请关闭重复实例并重新打开应用');
+      }
+      const doc = JSON.parse(args.json);
+      doc.localGeneration = ++generation;
+      saved = JSON.stringify(doc);
+      return generation;
+    }
+    return null;
+  };
+  let latestView = null;
+  const store = new SyncStore({ invoke, native: true, onChange: view => { latestView = view; } });
+  const view = await store.init(snapshot());
+  assert.equal(store.persistedGeneration, 1);
+
+  // External CLI/MCP writes a task directly to SQLite, advancing generation to 2
+  const diskDoc = JSON.parse(saved);
+  const today = view.lastActiveDate;
+  diskDoc.revisions.push({
+    revisionId: 'cli-rev-1', entityType: 'task', entityId: 'cli-task-1',
+    parentRevisionIds: [], deviceId: diskDoc.deviceId, modifiedAt: Date.now(), logicalCounter: 0, deleted: false,
+    payload: { id: 'cli-task-1', kind: 'one_off', title: 'Agent 安排的任务', detail: '', time: null, completed: false, createdAt: 100, scheduledDate: today, projectId: null, tagIds: [] },
+  });
+  diskDoc.outbox.push('cli-rev-1');
+  diskDoc.localGeneration = ++generation;
+  saved = JSON.stringify(diskDoc);
+
+  // Concurrently, the desktop UI commits a local task before reloadFromDisk ran
+  const nextView = structuredClone(view);
+  nextView.itemsByDay.today.push({
+    id: 'ui-task-1', title: '用户手动添加', detail: '', time: null, completed: false,
+    createdAt: 101, scheduledDate: today, projectId: null, tagIds: [],
+  });
+  store.commit(nextView);
+  await store.queue;
+
+  assert.equal(store.storageError, null);
+  assert.equal(store.persistedGeneration, 3);
+  const titles = latestView.itemsByDay.today.map(t => t.title).sort();
+  assert.deepEqual(titles, ['Agent 安排的任务', '用户手动添加']);
+  clearTimeout(store.timer);
+});

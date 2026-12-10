@@ -3,6 +3,7 @@ node_modules/
 
 # Rust / Tauri 构建产物
 src-tauri/target/
+src-tauri/binaries/
 src-tauri/gen/schemas/
 dist-mobile/
 
@@ -28,5 +29,7 @@ src-tauri/gen/apple/*.xcodeproj/project.xcworkspace/xcuserdata/
 # Browser verification artifacts
 test-results/
 playwright-report/
-# Native LAN transport standalone tests
+# Native crate standalone builds
 crates/lan-sync/target/
+crates/todo-core/target/
+crates/cli/target/

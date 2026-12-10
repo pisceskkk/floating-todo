@@ -1,0 +1,10 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/build-cli-sidecar.mjs"
+  },
+  "bundle": {
+    "externalBin": [
+      "binaries/floating-todo-cli"
+    ]
+  }
+}

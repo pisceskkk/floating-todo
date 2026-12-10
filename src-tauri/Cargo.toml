@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+floating-todo-core = { path = "../crates/todo-core" }
 floating-todo-lan = { path = "../crates/lan-sync" }
 tokio = { version = "1", features = ["sync"] }
 tauri = { version = "2", features = ["macos-private-api", "image-png"] }
@@ -29,6 +30,7 @@ roxmltree = "0.20"
 sha2 = "0.10"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+dirs = "6"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-autostart = "2"

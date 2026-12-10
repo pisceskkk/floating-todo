@@ -2850,3 +2850,23 @@ html.platform-mobile .category-header h2 {
   border-radius: 50%;
   background: var(--update-dot);
 }
+
+.agent-code {
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre;
+  user-select: text;
+}
+
+.agent-clients {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}

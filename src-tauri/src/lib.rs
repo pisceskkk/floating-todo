@@ -23,6 +23,7 @@ fn take_pending_deep_links(state: tauri::State<'_, PendingDeepLinks>) -> Vec<Str
     guard.ready = true;
     std::mem::take(&mut guard.urls)
 }
+mod agent_bridge;
 mod credential_store;
 mod lan;
 mod sync_storage;
@@ -219,6 +220,9 @@ pub fn run() {
             updates::installed_version,
             widget_core::widget_snapshot,
             widget_core::widget_toggle,
+            agent_bridge::agent_cli_status,
+            agent_bridge::agent_install_cli,
+            agent_bridge::agent_install_mcp,
             export_data,
             import_data,
             set_desktop_mode,
@@ -235,6 +239,7 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
+                sync_storage::start_external_db_watcher(app.handle().clone());
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.show();
                     let _ = win.set_focus();

@@ -2,11 +2,13 @@ use reqwest::{header, Client, Method};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::path::PathBuf;
-use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
+use tauri::{AppHandle, Emitter, Manager};
 
 const MAX_BYTES: usize = 32 * 1024 * 1024;
+static LAST_KNOWN_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// Resolve the shared data directory for SQLite storage.
 /// On iOS, prefers the App Group container (`group.<bundle-id>` / `group.com.gaopengfei.floating-todo`)
@@ -125,9 +127,18 @@ fn initialize_connection(db: &Connection) -> Result<(), String> {
 pub fn storage_load(app: AppHandle) -> Result<Option<String>, String> {
     let db = connection(&app)?;
     use rusqlite::OptionalExtension;
-    db.query_row("SELECT json FROM document WHERE id=1", [], |row| row.get(0))
+    let raw: Option<String> = db
+        .query_row("SELECT json FROM document WHERE id=1", [], |row| row.get(0))
         .optional()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if let Some(ref text) = raw {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(text) {
+            if let Some(gen) = val.get("localGeneration").and_then(|v| v.as_u64()) {
+                LAST_KNOWN_GENERATION.fetch_max(gen, Ordering::AcqRel);
+            }
+        }
+    }
+    Ok(raw)
 }
 
 #[tauri::command]
@@ -138,9 +149,67 @@ pub fn storage_save(
 ) -> Result<u64, String> {
     let mut db = connection(&app)?;
     let generation = save_document(&mut db, &json, expected_generation)?;
+    LAST_KNOWN_GENERATION.store(generation, Ordering::Release);
     crate::lan::publish(&app, &json);
     notify_widgets(&app);
     Ok(generation)
+}
+
+#[cfg(desktop)]
+fn file_stamp(path: &Path) -> Option<(Option<SystemTime>, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.len()))
+}
+
+/// Polls SQLite file metadata on desktop to detect external CLI/MCP writes
+/// and immediately refresh the floating window + LAN sync without requiring focus.
+#[cfg(desktop)]
+pub fn start_external_db_watcher(app: AppHandle) {
+    let Ok(db_path) = storage_db_path(&app) else {
+        return;
+    };
+    let wal_path = PathBuf::from(format!("{}-wal", db_path.display()));
+    std::thread::Builder::new()
+        .name("floating-todo-db-watcher".into())
+        .spawn(move || {
+            let mut last_stamps = (file_stamp(&db_path), file_stamp(&wal_path));
+            loop {
+                std::thread::sleep(Duration::from_millis(450));
+                let stamps = (file_stamp(&db_path), file_stamp(&wal_path));
+                if stamps == last_stamps {
+                    continue;
+                }
+                last_stamps = stamps;
+
+                let Ok(db) = Connection::open(&db_path) else {
+                    continue;
+                };
+                let _ = db.busy_timeout(Duration::from_secs(2));
+                use rusqlite::OptionalExtension;
+                let Ok(Some(raw)) = db
+                    .query_row("SELECT json FROM document WHERE id=1", [], |row| {
+                        row.get::<_, String>(0)
+                    })
+                    .optional()
+                else {
+                    continue;
+                };
+                let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                    continue;
+                };
+                let disk_gen = val
+                    .get("localGeneration")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let prev = LAST_KNOWN_GENERATION.load(Ordering::Acquire);
+                if disk_gen > prev {
+                    LAST_KNOWN_GENERATION.store(disk_gen, Ordering::Release);
+                    crate::lan::publish(&app, &raw);
+                    let _ = app.emit("storage-external-changed", disk_gen);
+                }
+            }
+        })
+        .ok();
 }
 
 fn save_document(

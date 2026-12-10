@@ -32,8 +32,31 @@ export class SyncStore {
     // A failed write does not poison later retries. flush() still reports the failure.
     this.queue = this.queue.catch(() => {}).then(async () => {
       if (this.native) {
-        const generation = await this.invoke('storage_save', { json, expectedGeneration: this.persistedGeneration });
-        this.persistedGeneration = generation ?? this.persistedGeneration + 1;
+        try {
+          const generation = await this.invoke('storage_save', { json, expectedGeneration: this.persistedGeneration });
+          this.persistedGeneration = generation ?? this.persistedGeneration + 1;
+        } catch (error) {
+          const msg = String(error || '');
+          if (!msg.includes('另一个应用实例已修改数据')) throw error;
+          // External CLI/MCP or widget write advanced localGeneration: merge revisions and retry once.
+          const saved = await this.invoke('storage_load');
+          if (!saved) throw error;
+          const disk = JSON.parse(saved);
+          if (disk.schemaVersion !== 3 || disk.protocolVersion !== 1) throw error;
+          const diskGen = disk.localGeneration || 0;
+          const merged = structuredClone(disk);
+          mergeRevisions(merged, this.doc.revisions);
+          const pending = new Set([...(merged.outbox || []), ...(this.doc.outbox || [])]);
+          merged.outbox = [...pending];
+          merged.local = structuredClone(this.doc.local);
+          merged.sync = structuredClone(this.doc.sync);
+          if (this.doc.lan) merged.lan = structuredClone(this.doc.lan);
+          if (this.doc.receipts) merged.receipts = { ...(merged.receipts || {}), ...this.doc.receipts };
+          const generation = await this.invoke('storage_save', { json: JSON.stringify(merged), expectedGeneration: diskGen });
+          this.doc = merged;
+          this.persistedGeneration = generation ?? diskGen + 1;
+          this.refresh();
+        }
       }
       else localStorage.setItem(CACHE_KEY, json);
       this.storageError = null;
@@ -190,6 +213,9 @@ export class SyncStore {
       if (listen) listen('lan-changed', () => this.scheduleLan()).then(unlisten => {
         if (this.lanStopped) unlisten(); else this.lanUnlisten = unlisten;
       }).catch(error => { this.lanError = String(error); this.onStatus(); });
+      if (listen) listen('storage-external-changed', () => this.reloadFromDisk().catch(() => {})).then(unlisten => {
+        if (this.lanStopped) unlisten(); else this.externalUnlisten = unlisten;
+      }).catch(() => {});
       const tick = () => {
         if (this.lanStopped) return;
         this.lanInterval = setTimeout(() => { this.pollLan(); tick(); }, 60000 + Math.random() * 15000);
@@ -202,7 +228,7 @@ export class SyncStore {
     if (this.native && this.doc.lan?.enabled) this.invoke('lan_poll').catch(() => {}).finally(() => this.scheduleLan());
   }
   stop() {
-    this.lanStopped = true; this.lanUnlisten?.(); clearTimeout(this.lanInterval); clearTimeout(this.lanTimer);
+    this.lanStopped = true; this.lanUnlisten?.(); this.externalUnlisten?.(); clearTimeout(this.lanInterval); clearTimeout(this.lanTimer);
     clearInterval(this.interval); clearTimeout(this.timer);
     window.removeEventListener('online', this.online); window.removeEventListener('focus', this.online);
     if (typeof document !== 'undefined' && this.onVisibility) document.removeEventListener('visibilitychange', this.onVisibility);

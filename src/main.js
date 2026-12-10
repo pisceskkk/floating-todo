@@ -7,6 +7,7 @@ import { SyncStore } from './sync-store.js';
 import { dateInZone, shiftDate, setTaskOrder } from './sync-model.js';
 import { openSyncSettings, confirmImport } from './sync-ui.js';
 import { openLanSettings } from './lan-ui.js';
+import { openAgentSettings } from './agent-ui.js';
 import { createUpdateChecker } from './update-ui.js';
 let syncStore = null;
 let memoSaveTimer = null;
@@ -1179,6 +1180,10 @@ function openSettings() {
         <button class="data-btn" data-s="import">${ICONS.upload}<span>导入备份</span></button>
       </div>
     </section>
+    ${isMobile ? "" : `<section class="settings-group" aria-labelledby="settings-agent-title">
+      <h3 id="settings-agent-title">AI Agent 与命令行</h3>
+      <button class="data-btn" data-s="agent"><span>CLI 与 MCP 接入配置</span><span aria-hidden="true">›</span></button>
+    </section>`}
     ${isMobile ? "" : `<section class="settings-group" data-update-panel></section>`}
     <section class="settings-group" aria-labelledby="settings-notifications-title">
       <h3 id="settings-notifications-title">通知</h3>
@@ -1233,6 +1238,7 @@ function openSettings() {
       else if (key === "autostart") { toggleAutostart(sw); return; }
       else if (key === "lan") { overlay.remove(); openLanSettings(syncStore, openSettings); return; }
       else if (key === "sync") { overlay.remove(); openSyncSettings(syncStore, openSettings); return; }
+      else if (key === "agent") { overlay.remove(); openAgentSettings(syncStore, openSettings); return; }
       else if (key === "remindersEnabled") { state.settings.remindersEnabled = state.settings.remindersEnabled === false; sw.classList.toggle("on", state.settings.remindersEnabled); }
       else if (key === "export") { exportBackup(); return; }
       else if (key === "categories") { overlay.remove(); classificationUI.openManager(); return; }
