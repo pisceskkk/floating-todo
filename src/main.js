@@ -5,17 +5,20 @@ import { reorderVisibleItems } from './todo-order.js';
 import { createWindowController } from './window-controller.js';
 import { isCompact } from './window-layout.js';
 import { SyncStore } from './sync-store.js';
-import { dateInZone, shiftDate, setTaskOrder } from './sync-model.js';
+import { dateInZone, shiftDate, setTaskOrder, dateForDay, dayKey } from './sync-model.js';
+import { parseSchedule, dueReminders } from './schedule.js';
+import { openScheduleEditor } from './schedule-ui.js';
+import { createEntry, parseEntry, reminderTasks, repeatingOn, tasksForDate, rescheduleTask } from './agenda.js';
+import { startAgentBridge } from './agent-bridge.js';
 import { openSyncSettings, confirmImport } from './sync-ui.js';
 import { openLanSettings } from './lan-ui.js';
 import { createUpdateChecker } from './update-ui.js';
 import { DAY_KEYS, DAY_TITLE, DEFAULT_TIME_ZONE } from './shared.js';
 import { detectPlatform, applyPlatformClasses, createPlatformBridge } from './platform.js';
-import { nowHHMM, parseTime, parseQuickInput } from './task-parser.js';
+import { nowHHMM, parseTime } from './task-parser.js';
 import {
   createDefaultState,
   dayItems,
-  addTask,
   toggleTask,
   deleteTask,
   updateTask,
@@ -86,6 +89,9 @@ function rollOverIfNeeded() {
   if (state.lastActiveDate !== todayStr()) {
     save();
     state = syncStore.refresh(false);
+    if (draftPlan?.date < state.lastActiveDate) draftPlan = null;
+    if (quickPlan?.date < state.lastActiveDate) quickPlan = null;
+    if (!DAY_KEYS.includes(quickDay)) quickDay = dayKey(quickDay, state.lastActiveDate);
   }
 }
 
@@ -135,6 +141,8 @@ const mobileViewport = createMobileViewportController({
 
 let compact = false;
 let draft = '';
+let draftPlan = null;
+let quickPlan = null;
 let composerEditId = null;
 let composerEditDay = null;
 let recurDraft = '';
@@ -161,11 +169,17 @@ function dragItems(row) {
 
 const dragSort = createDragSortController({
   app,
-  getItems: dragItems,
+  getItems: (row) => {
+    if (row.dataset.kind !== 'recurring') return dragItems(row);
+    const date = dateForDay(row.dataset.day, state.lastActiveDate);
+    return tasksForDate(state, date).filter((item) => item.recurring);
+  },
   isFiltered: (item) => classificationUI.filtered(item),
   onDragActivate: () => closeMenu(),
   onCommit: (row, orderedIds) => {
-    const ordered = reorderVisibleItems(dragItems(row), orderedIds);
+    // Reorder the actual series, not the per-date copies rendered by the panel.
+    // Today's checkbox cannot determine another day's drag group.
+    const ordered = reorderVisibleItems(dragItems(row), orderedIds, row.dataset.kind !== 'recurring');
     setTaskOrder(syncStore.doc, ordered.map((item) => item.id), row.dataset.row);
     if (row.dataset.kind === 'recurring') state.recurringItems = ordered;
     else state.itemsByDay[row.dataset.day] = ordered;
@@ -222,7 +236,7 @@ function render() {
   if (!windowUI.transitioning && currentList) listScrollTop = currentList.scrollTop;
 
   if (windowUI.floating) {
-    app.innerHTML = buildFloatingHtml({ state, mode: windowUI.mode, quickDraft, quickDay, quickError, quickMessage });
+    app.innerHTML = buildFloatingHtml({ state, mode: windowUI.mode, quickDraft, quickDay, quickError, quickMessage, quickPlan });
     app.querySelector('.mini-bar')?.addEventListener('mousedown', onDragStart);
     classificationUI.afterRender();
     if (windowUI.mode === 'quick' && restoreInput?.id === 'quick-input') {
@@ -242,6 +256,7 @@ function render() {
     isMobile: platform.isMobile,
     classificationUI,
     draft,
+    draftPlan,
     composerEditId,
     recurDraft,
     recurringComposerOpen,
@@ -281,7 +296,7 @@ async function expandWindow() {
 
 async function openQuickCapture() {
   if (platform.isMobile) return;
-  if (!quickDraft.trim()) quickDay = state.selectedDay;
+  if (!quickDraft.trim() && !quickPlan) quickDay = state.selectedDay;
   quickError = '';
   quickMessage = '';
   if (await windowUI.setMode('quick')) document.getElementById('quick-input')?.focus();
@@ -299,17 +314,118 @@ async function toggleRecentTasks() {
   if (await windowUI.setMode(next)) app.querySelector('.mini-peek')?.focus({ preventScroll: true });
 }
 
+function chooseDay(day) {
+  state.selectedDay = day;
+  listScrollTop = 0;
+  app.querySelector('.list')?.scrollTo(0, 0);
+  if (draftPlan) draftPlan.date = dateForDay(day, state.lastActiveDate);
+}
+
+function visitMonth() {
+  classificationUI.closeAutocomplete();
+  openScheduleEditor({
+    dateOnly: true,
+    today: state.lastActiveDate,
+    date: dateForDay(state.selectedDay, state.lastActiveDate),
+    isMarked: (date) => tasksForDate(state, date).some((task) => !task.completed),
+    onSave: ({ date }) => {
+      chooseDay(dayKey(date, state.lastActiveDate));
+      save();
+      render();
+    },
+  });
+}
+
+function openTaskPlan(task, day, recurring) {
+  if (!task) return;
+  const today = state.lastActiveDate;
+  openScheduleEditor({
+    today,
+    date: task.scheduledDate || dateForDay(day, today),
+    time: task.time,
+    repeat: recurring ? task.repeat || 'daily' : 'none',
+    leadMinutes: task.leadMinutes || 0,
+    title: recurring ? '编辑重复安排' : '日期与提醒',
+    onSave: (plan) => {
+      rollOverIfNeeded();
+      const result = rescheduleTask(state, task.id, day, recurring, plan);
+      if (!result) { classificationUI.showNotice('任务已变化，请重新打开'); return; }
+      if (result.moved) setTaskOrder(syncStore.doc, result.destination.map((t) => t.id), task.id);
+      clearEditIfMatches(task.id);
+      chooseDay(result.key);
+      save();
+      render();
+      checkReminders();
+    },
+  });
+}
+
+async function openDraftPlan(quick) {
+  classificationUI.closeAutocomplete();
+  const today = state.lastActiveDate;
+  const day = quick ? quickDay : state.selectedDay;
+  let parsed;
+  try {
+    parsed = parseSchedule(quick ? quickDraft : draft, today, dateForDay(day, today));
+  } catch (error) {
+    if (quick) { quickError = error.message; render(); }
+    else classificationUI.showNotice(error.message);
+    return;
+  }
+  if (quick && !await windowUI.setMode('planning')) return;
+  const restore = async () => {
+    if (quick) {
+      await windowUI.setMode('quick');
+      document.getElementById('quick-input')?.focus();
+    } else { focusMain = true; render(); }
+  };
+  openScheduleEditor({
+    ...parsed, ...(quick ? quickPlan : draftPlan), today, title: '日期与提醒',
+    onCancel: restore,
+    onSave: (plan) => {
+      const key = dayKey(plan.date, state.lastActiveDate);
+      if (quick) {
+        quickDraft = parsed.title;
+        quickPlan = plan;
+        quickDay = key;
+        quickError = '';
+      } else {
+        draft = parsed.title;
+        draftPlan = plan;
+        chooseDay(key);
+      }
+      restore();
+    },
+  });
+}
+
+function toggleOccurrence(id, day = 'today') {
+  const today = state.lastActiveDate;
+  const date = dateForDay(day, today);
+  if (date === today) return toggleRecurringTask(state, id, today, yesterdayStr());
+  const item = state.recurringItems.find((t) => t.id === id);
+  if (!item || !repeatingOn(item, date)) return null;
+  const dates = new Set(item.completedDates);
+  const wasOpen = !dates.delete(date);
+  if (wasOpen) dates.add(date);
+  item.completedDates = [...dates].sort();
+  return { item, wasOpen };
+}
+
 async function commitQuick() {
   if (!quickDraft.trim() || classificationUI.isComposing()) return;
-  const parsed = parseClassification(quickDraft.trim());
-  const { day, time, title } = parseQuickInput(parsed.title, quickDay);
-  if (!title) { quickError = '请填写任务标题'; render(); return; }
   rollOverIfNeeded();
-  addTask(state, { title, day, time, classification: resolveClassification(state, parsed.tokens) });
+  const today = state.lastActiveDate;
+  let plan;
+  try {
+    plan = parseEntry(quickDraft, today, dateForDay(quickDay, today), quickPlan || {});
+    createEntry(state, plan);
+  } catch (error) { quickError = error.message; render(); return; }
   save();
+  quickPlan = null;
   quickDraft = '';
   quickError = '';
-  quickMessage = `已添加到${DAY_TITLE[day]}`;
+  quickMessage = '已添加到' + (DAY_TITLE[dayKey(plan.date, today)] || plan.date);
   await closeQuickCapture();
 }
 
@@ -331,10 +447,13 @@ function commitMain() {
     composerEditDay = null;
     save();
   } else {
-    const { day, time, title } = parseQuickInput(parsed.title, state.selectedDay);
-    if (!title) { classificationUI.showNotice('请填写任务标题'); return; }
-    savedTask = addTask(state, { title, day, time, classification: resolveClassification(state, parsed.tokens) });
-    if (day !== state.selectedDay) state.selectedDay = day;
+    const today = state.lastActiveDate;
+    try {
+      const plan = parseEntry(t, today, dateForDay(state.selectedDay, today), draftPlan || {});
+      savedTask = createEntry(state, plan);
+      draftPlan = null;
+      if (dayKey(plan.date, today) !== state.selectedDay) chooseDay(dayKey(plan.date, today));
+    } catch (error) { classificationUI.showNotice(error.message); return; }
     save();
   }
   draft = '';
@@ -351,6 +470,7 @@ function startEdit(id, day) {
   state.selectedDay = day;
   composerEditId = id;
   composerEditDay = day;
+  draftPlan = null;
   draft = editText(state, it);
   focusMain = true;
   render();
@@ -424,6 +544,7 @@ function openSettings() {
       classificationUI.filters.project = '';
       classificationUI.filters.tags = [];
       draft = '';
+      draftPlan = quickPlan = null;
       recurDraft = '';
       composerEditId = null;
       composerEditDay = null;
@@ -438,38 +559,40 @@ function openSettings() {
 
 let checkingReminders = false;
 
+function collectReminders() {
+  return dueReminders(reminderTasks(state), state.lastActiveDate, nowHHMM(timeZone()), syncStore.doc.receipts);
+}
+
 async function checkReminders() {
   if (checkingReminders) return;
   checkingReminders = true;
   try {
+    const before = state.lastActiveDate;
     rollOverIfNeeded();
-    if (state.settings.remindersEnabled === false) return;
-    const now = nowHHMM(timeZone());
-    const dueIds = [];
-    for (const [kind, list] of [['today', state.itemsByDay.today], ['recurring', state.recurringItems]]) {
-      for (const it of list) {
-        if (it.time && !it.completed && !it.notified && it.time <= now) dueIds.push({ kind, id: it.id });
+    if (before !== state.lastActiveDate) render();
+    if (state.settings.remindersEnabled === false || !collectReminders().length) return;
+    // Permission prompts may stay open across edits, midnight or a sync.
+    if (!await bridge.ensureNotifyPermission() || state.settings.remindersEnabled === false) return;
+    rollOverIfNeeded();
+    let sent = false;
+    for (const item of collectReminders()) {
+      const options = {
+        title: item.leadMinutes ? '悬浮待办 · 提前提醒' : '悬浮待办 · 到点提醒',
+        body: (item.date === state.lastActiveDate ? '' : '明天 ') + item.time + '　' + item.title,
+      };
+      try {
+        // Await native acceptance before consuming this occurrence's receipt.
+        if (platform.isNative) await bridge.invoke('plugin:notification|notify', { options });
+        else await bridge.sendNotification(options);
+        syncStore.doc.receipts[item.key] = true;
+        sent = true;
+      } catch (error) {
+        console.error('发送本机提醒失败', error);
       }
     }
-    if (!dueIds.length) return;
-    // Verify permission BEFORE marking tasks notified so denied/pending permissions never silence reminders forever.
-    if (!(await bridge.ensureNotifyPermission())) return;
-
-    const toSend = [];
-    for (const entry of dueIds) {
-      const list = entry.kind === 'recurring' ? state.recurringItems : state.itemsByDay.today;
-      const it = list.find((task) => task.id === entry.id);
-      if (it && it.time && !it.completed && !it.notified) {
-        it.notified = true;
-        toSend.push(it);
-      }
-    }
-    if (toSend.length) {
-      save();
-      toSend.forEach((it) => {
-        bridge.sendNotification({ title: '悬浮待办 · 到点提醒', body: `${it.time}　${it.title}` });
-      });
-    }
+    if (sent) await syncStore.persist();
+  } catch (error) {
+    console.error('检查提醒失败', error);
   } finally {
     checkingReminders = false;
   }
@@ -496,19 +619,27 @@ app.addEventListener('click', (e) => {
 
   switch (act) {
     case 'day':
-      state.selectedDay = day;
-      listScrollTop = 0;
-      app.querySelector('.list')?.scrollTo(0, 0);
+      chooseDay(day);
       save();
       render();
       break;
+    case 'more-date': visitMonth(); break;
+    case 'draft-time': openDraftPlan(false); break;
+    case 'quick-time': openDraftPlan(true); break;
+    case 'clear-time': draftPlan = null; focusMain = true; render(); break;
+    case 'schedule-item': {
+      const recurring = el.dataset.recurring === 'true';
+      const list = recurring ? state.recurringItems : dayItems(state, day);
+      openTaskPlan(list.find((it) => it.id === id), day, recurring);
+      break;
+    }
     case 'toggle': {
       const res = mutateAndRender(() => toggleTask(state, id, day));
       if (res?.wasOpen) celebrate(el);
       break;
     }
     case 'rtoggle': {
-      const res = mutateAndRender(() => toggleRecurringTask(state, id, todayStr(), yesterdayStr()));
+      const res = mutateAndRender(() => toggleOccurrence(id, day));
       if (res?.wasOpen) celebrate(el);
       break;
     }
@@ -546,7 +677,8 @@ app.addEventListener('click', (e) => {
     case 'peek': toggleRecentTasks(); break;
     case 'mini-complete': {
       const task = state.itemsByDay[day]?.find((item) => item.id === id);
-      if (task && !task.completed) mutateAndRender(() => toggleTask(state, id, day));
+      if (el.dataset.recurring === 'true') mutateAndRender(() => toggleOccurrence(id, day));
+      else if (task && !task.completed) mutateAndRender(() => toggleTask(state, id, day));
       else render();
       (app.querySelector('.mini-complete') || app.querySelector('.mini-peek'))?.focus({ preventScroll: true });
       break;
@@ -566,6 +698,7 @@ app.addEventListener('click', (e) => {
         task,
         onAction: (m) => {
           if (m === 'edit') startEdit(id, day);
+          else if (m === 'schedule') openTaskPlan(task, day, false);
           else if (m === 'detail') {
             openDetailEditor({
               day,
@@ -621,7 +754,11 @@ app.addEventListener('input', (e) => {
   }
 });
 
-app.addEventListener('change', (e) => { if (e.target.id === 'quick-day') quickDay = e.target.value; });
+app.addEventListener('change', (e) => {
+  if (e.target.id !== 'quick-day') return;
+  quickDay = e.target.value;
+  if (quickPlan) quickPlan.date = dateForDay(quickDay, state.lastActiveDate);
+});
 app.addEventListener('scroll', (e) => {
   if (!windowUI.transitioning && e.target.matches?.('.list')) listScrollTop = e.target.scrollTop;
 }, true);
@@ -753,7 +890,7 @@ updateCompact(false);
 render();
 
 const refreshTimer = setInterval(() => render(), 5 * 60 * 1000);
-const reminderTimer = setInterval(checkReminders, 30 * 1000);
+const reminderTimer = setInterval(checkReminders, 10 * 1000);
 checkReminders();
 
 syncStore.notice = (text) => classificationUI.showNotice(text);
@@ -764,6 +901,24 @@ syncStore.canSync = () =>
   !recurEditId &&
   !document.querySelector('.overlay:not(.sync-overlay)');
 syncStore.start();
+let agent;
+if (platform.isWindows && platform.isNative) {
+  agent = startAgentBridge({
+    invoke: bridge.invoke,
+    store: syncStore,
+    getVersion: () => window.__TAURI__.app.getVersion(),
+    getState: () => { rollOverIfNeeded(); return state; },
+    getWindow: () => ({
+      mode: windowUI.mode, width: innerWidth, height: innerHeight,
+      topmost: state.settings.alwaysOnTop, opacity: state.settings.opacity,
+    }),
+    changed: () => { render(); checkReminders(); },
+    canProcess: () => !dragSort.isDragging() && !classificationUI.isComposing() && !syncStore.busy && !syncStore.lanBusy,
+  });
+  bridge.listen?.('agenda-inbox', agent.poll);
+  bridge.listen?.('agenda-minute', checkReminders);
+}
+
 if (!platform.isMobile) updateChecker.start();
 
 window.addEventListener('pagehide', () => { if (memoSaveTimer) save(); });
@@ -781,6 +936,7 @@ window.addEventListener('beforeunload', () => {
   clearInterval(refreshTimer);
   clearInterval(reminderTimer);
   clearTimeout(memoSaveTimer);
+  agent?.stop();
   updateChecker.stop();
   syncStore.stop();
   dragSort.dispose();

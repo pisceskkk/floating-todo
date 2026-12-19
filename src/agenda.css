@@ -1,0 +1,113 @@
+/* Keep the original three day shortcuts and fit the date picker alongside them. */
+.day-picker .day-seg { min-width: 0; }
+.day-picker .more-day:not(.sel) .t { color: var(--accent-text); }
+.day-picker .more-day:hover:not(.sel) { background: rgba(var(--accent-rgb), .08); }
+
+.plan-button,
+.agenda-hint button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  border-radius: var(--radius-control);
+  color: var(--text-secondary);
+}
+.plan-button { width: 26px; height: 26px; }
+.plan-button svg,
+.menu button[data-m="schedule"] svg,
+.row .icon-btn[data-act="schedule-item"] svg { width: 15px; height: 15px; }
+.plan-button:hover,
+.plan-button.chosen,
+.agenda-hint button:hover {
+  color: var(--accent-text);
+  background: rgba(var(--accent-rgb), .09);
+}
+.agenda-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin-bottom: -4px;
+}
+.agenda-hint button {
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 19px;
+  padding: 0 3px;
+}
+.agenda-hint button:first-child { min-width: 0; flex-shrink: 1; text-align: left; }
+.agenda-hint button svg { flex-shrink: 0; }
+
+/* The bar and quick window keep their native dimensions even for calendar dates. */
+.mini-count .mini-date { font-size: 10px; white-space: nowrap; }
+.mini-count .mini-date + strong { font-size: 11px; }
+.quick-footer { gap: 4px; }
+.quick-footer select { min-width: 0; max-width: 88px; }
+.quick-footer .quick-time { padding: 0 5px; width: auto; font-size: 11.5px; }
+.quick-footer .quick-time svg { width: 14px; height: 14px; }
+.quick-footer > span { white-space: nowrap; }
+.quick-footer .send { flex-shrink: 0; }
+
+/* Title editing, reminder editing and classification each have their own hit area. */
+.row-content { min-width: 0; flex: 1; }
+.row-caption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+}
+.row-caption .body { flex: 1 1 auto; }
+.row-caption .time-chip {
+  max-width: 100%;
+  margin-left: 0;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.45;
+}
+.row-caption .time-chip:hover { background: rgba(var(--accent-rgb), .20); }
+.compact .row-caption .time-chip {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compact .time-chip svg { display: none; }
+.menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.menu > * { flex-shrink: 0; }
+
+/* Keep the composer reachable when the memo and schedule preview are both open. */
+html[data-window-mode="panel"] #app {
+  overflow: hidden auto;
+  scroll-padding-block: 12px;
+}
+#app > .list { min-height: 42px; }
+#app > .recurring { min-height: 76px; }
+.compact #app > .recurring { min-height: 52px; }
+@media (max-height: 420px) {
+  html:not(.platform-mobile)[data-window-mode="panel"] #app { padding: 8px; gap: 6px; }
+  #app > .empty .ic { display: none; }
+  #app > .recurring ~ .empty:not(:has(button)) { display: none; }
+  html:not(.platform-mobile) #app > .composer { height: 34px; gap: 5px; padding: 0 8px; }
+  #app > .classification-preview { margin-top: -3px; }
+  #app > .recurring { padding: 5px; gap: 3px; }
+  html:not(.platform-mobile) #app .row { padding: 5px 6px; gap: 5px; }
+  html:not(.platform-mobile) #app .row .title { font-size: 12.5px; }
+  html:not(.platform-mobile) #app .drag-handle { min-height: 20px; }
+}
+@media (max-height: 350px) {
+  .header .titles p { display: none; }
+  .header .titles h1 { font-size: 14px; }
+  html:not(.platform-mobile) .header .icon-btn, .header .count-pill { height: 24px; }
+  .day-picker .day-seg { height: 34px; gap: 0; }
+  .compact .recurring .head { display: none; }
+}
+html.platform-mobile .main-composer .plan-button { width: 36px; height: 40px; }
+html.platform-mobile .main-composer .plan-button svg { width: 19px; height: 19px; }
+html.platform-mobile .agenda-hint button { min-height: 32px; font-size: 13px; }
+html.platform-mobile .agenda-hint button:last-child { min-width: 36px; }
+html.platform-mobile .time-chip { min-height: 28px; }
+html.platform-mobile .menu { max-height: calc(var(--mobile-visual-height, 100dvh) - 16px); }
+@media (max-width: 360px) {
+  html.platform-mobile .recurring .row { gap: 6px; padding-inline: 6px; }
+}

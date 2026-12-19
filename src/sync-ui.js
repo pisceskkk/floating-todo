@@ -1,4 +1,5 @@
 import { conflicts, resolveConflict, writeRevision } from './sync-model.js';
+import { REPEATS } from './agenda.js';
 import { esc } from './shared.js';
 import { openModal } from './modal.js';
 
@@ -105,7 +106,14 @@ export function openSyncSettings(store, onBack = null) {
 function describe(r, store) {
   const p = r.payload;
   if (r.entityType === 'task') {
-    return `${p.title}\n${p.detail || ''}\n${p.kind === 'daily' ? '每天' : p.scheduledDate} ${p.time || ''}\n${p.completed ? '已完成' : '未完成'}\n项目：${store.view.projects.find((x) => x.id === p.projectId)?.name || (p.projectId ? '已删除项目' : '无')}\n标签：${p.tagIds.map((id) => store.view.tags.find((x) => x.id === id)?.name || '已删除标签').join('、') || '无'}`;
+    const schedule = [
+      p.scheduledDate,
+      p.kind === 'daily' ? REPEATS[p.repeat || 'daily'] : null,
+      p.time,
+      p.leadMinutes ? `提前 ${p.leadMinutes} 分钟` : null,
+    ].filter(Boolean).join(' · ');
+    const status = p.kind === 'daily' ? '按日期打卡' : p.completed ? '已完成' : '未完成';
+    return `${p.title}\n${p.detail || ''}\n${schedule}\n${status}\n项目：${store.view.projects.find((x) => x.id === p.projectId)?.name || (p.projectId ? '已删除项目' : '无')}\n标签：${p.tagIds.map((id) => store.view.tags.find((x) => x.id === id)?.name || '已删除标签').join('、') || '无'}`;
   }
   if (r.entityType === 'memo') return p.text;
   if (r.entityType === 'completion') return `${p.date} ${p.completed ? '已打卡' : '未打卡'}`;
@@ -171,8 +179,13 @@ function editVersion(store, conflict, revision, done) {
   if (revision.entityType === 'task') {
     fields = field('title', '标题', p.title) +
       `<label class="sync-field">详情<textarea data-field="detail">${esc(p.detail)}</textarea></label>` +
-      (p.kind === 'one_off' ? field('scheduledDate', '日期', p.scheduledDate, 'date') : '') +
-      field('time', '提醒时间', p.time, 'time');
+      (p.kind === 'one_off' ? field('scheduledDate', '日期', p.scheduledDate, 'date')
+        : field('scheduledDate', '重复开始日期', p.scheduledDate || '', 'date') +
+          `<label class="sync-field">重复<select data-field="repeat">${Object.entries(REPEATS)
+            .filter(([key]) => key !== 'none')
+            .map(([key, label]) => `<option value="${key}" ${key === (p.repeat || 'daily') ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`) +
+      field('time', '提醒时间', p.time, 'time') +
+      field('leadMinutes', '提前提醒（分钟，0 表示不提前）', p.leadMinutes || 0, 'number');
     fields += `<label class="sync-field">项目<select data-field="projectId"><option value="">无项目</option>${store.view.projects.map((x) => `<option value="${esc(x.id)}" ${x.id === p.projectId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
     fields += `<label class="sync-field">标签（可多选）<select multiple data-field="tagIds">${store.view.tags.map((x) => `<option value="${esc(x.id)}" ${p.tagIds.includes(x.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
   } else if (revision.entityType === 'memo') {
@@ -205,6 +218,11 @@ function editVersion(store, conflict, revision, done) {
       if ('projectId' in payload && !payload.projectId) payload.projectId = null;
       if ('title' in payload && !payload.title.trim()) throw new Error('标题不能为空');
       if ('time' in payload && !payload.time) payload.time = null;
+      if (revision.entityType === 'task') {
+        if (payload.kind === 'daily' && !payload.scheduledDate) payload.scheduledDate = null;
+        if (!p.repeat && payload.repeat === 'daily') delete payload.repeat;
+        if (!payload.leadMinutes || !payload.time) delete payload.leadMinutes;
+      }
       writeRevision(store.doc, revision.entityType, revision.entityId, payload, { resolve: true });
       await store.changed();
       close({ restoreFocus: false });

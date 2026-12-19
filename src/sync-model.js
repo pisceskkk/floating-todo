@@ -34,6 +34,19 @@ export function isoDate(value) {
 export function shiftDate(value, days) {
   const d = new Date(isoDate(value) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10);
 }
+// Near dates keep their original UI keys. A distant date has just one ISO
+// bucket and is projected into a near bucket when the calendar advances.
+export function dayKey(date, today) {
+  if (!validDate(date) || !validDate(today)) throw new Error('无效的待办日期');
+  const offset = (Date.parse(date) - Date.parse(today)) / 86400000;
+  return DAY_KEYS[Math.max(0, offset)] ?? date;
+}
+export function dateForDay(day, today) {
+  const index = DAY_KEYS.indexOf(day);
+  if (index >= 0) return shiftDate(today, index);
+  if (!validDate(day)) throw new Error('无效的待办日期');
+  return day;
+}
 export function newDocument() {
   return { schemaVersion: 3, protocolVersion: PROTOCOL_VERSION, deviceId: crypto.randomUUID(), revisions: [], outbox: [], knownObjects: {}, clock: [0, 0], local: {}, receipts: {}, sync: { enabled: false, spaceId: 'default', timeZone: DEFAULT_TIME_ZONE, url: '', username: '', lastSuccess: null } };
 }
@@ -117,6 +130,11 @@ export function validateRevision(r) {
   switch (r.entityType) {
     case 'task':
       if (p.id !== r.entityId || !text(p.title) || !text(p.detail) || !['daily', 'one_off'].includes(p.kind) || typeof p.completed !== 'boolean' || !Array.isArray(p.tagIds) || !p.tagIds.every(text) || !(p.projectId === null || text(p.projectId)) || !Number.isFinite(p.createdAt) || !(p.time === null || (text(p.time) && /^([01]\d|2[0-3]):[0-5]\d$/.test(p.time))) || (p.kind === 'one_off' && !validDate(p.scheduledDate))) throw new Error('同步任务格式不正确');
+      // In v3 a repeating task still owns one 'daily' identity. Legacy daily
+      // tasks have no repeat field and no start date.
+      if (p.repeat != null && !(p.kind === 'daily' ? ['daily', 'weekdays', 'weekly', 'monthly'] : ['none']).includes(p.repeat)) throw new Error('重复方式无效');
+      if (p.kind === 'daily' && (p.scheduledDate != null || (p.repeat && p.repeat !== 'daily')) && !validDate(p.scheduledDate)) throw new Error('重复开始日期无效');
+      if (p.leadMinutes != null && (!Number.isInteger(p.leadMinutes) || p.leadMinutes < 0 || p.leadMinutes > 1440 || (p.leadMinutes && !p.time))) throw new Error('提前提醒分钟数无效');
       if (p.legacyStreak && (!validDate(p.legacyStreak.date) || !Number.isSafeInteger(p.legacyStreak.count) || p.legacyStreak.count < 0)) throw new Error('历史打卡基线格式不正确');
       break;
     case 'projects': case 'tags':
@@ -144,17 +162,28 @@ export function mergeRevisions(doc, incoming) {
   return added.length;
 }
 function taskPayload(task, kind, date) {
-  return { id: task.id, kind, title: task.title, detail: task.detail || '', time: task.time || null, completed: kind === 'daily' ? false : !!task.completed, createdAt: task.createdAt || 0, scheduledDate: kind === 'daily' ? null : isoDate(task.scheduledDate || date), projectId: task.projectId || null, tagIds: [...(task.tagIds || [])].sort(), ...(task.legacyStreak ? { legacyStreak: task.legacyStreak } : {}) };
+  const repeating = kind === 'daily';
+  return {
+    id: task.id, kind, title: task.title, detail: task.detail || '', time: task.time || null,
+    completed: repeating ? false : !!task.completed, createdAt: task.createdAt || 0,
+    scheduledDate: repeating ? task.scheduledDate ?? null : isoDate(task.scheduledDate || date),
+    ...(repeating && task.repeat ? { repeat: task.repeat } : {}),
+    ...(task.time && task.leadMinutes ? { leadMinutes: task.leadMinutes } : {}),
+    projectId: task.projectId || null, tagIds: [...(task.tagIds || [])].sort(),
+    ...(task.legacyStreak ? { legacyStreak: task.legacyStreak } : {}),
+  };
 }
 function viewEntities(view) {
   const map = new Map();
   const put = (type, id, payload) => map.set(`${type}:${id}`, { type, id, payload });
   for (const kind of ['projects', 'tags']) for (const entry of view[kind]) put(kind, entry.id, { id: entry.id, name: entry.name, color: entry.color });
   const base = isoDate(view.lastActiveDate);
-  DAY_KEYS.forEach((day, offset) => view.itemsByDay[day].forEach(task => put('task', task.id, taskPayload(task, 'one_off', shiftDate(base, offset)))));
+  for (const [day, tasks] of Object.entries(view.itemsByDay)) {
+    const date = dateForDay(day, base);
+    for (const task of tasks) put('task', task.id, taskPayload(task, 'one_off', date));
+  }
   for (const task of view.recurringItems) {
     put('task', task.id, taskPayload(task, 'daily', null));
-    put('completion', `${task.id}/${base}`, { taskId: task.id, date: base, completed: !!task.completed });
   }
   if (view.memo.text || view.memo.persisted) put('memo', 'main', { text: view.memo.text });
   return map;
@@ -162,10 +191,33 @@ function viewEntities(view) {
 function localFromView(view) {
   return { settings: sanitizeLocalSettings(view.settings), selectedDay: view.selectedDay, memoExpanded: view.memo.expanded, colorCounters: clone(view.colorCounters) };
 }
+// The completion log is independent of the series. Change only the dates
+// toggled by the user; removing a series must not cancel historical check-ins.
+function commitCompletions(doc, before, after) {
+  const previous = new Map(before.recurringItems.map(task => [task.id, task]));
+  const previousDay = isoDate(before.lastActiveDate);
+  const today = isoDate(after.lastActiveDate);
+  for (const task of after.recurringItems) {
+    const old = previous.get(task.id);
+    const was = new Set(old?.completedDates);
+    // Existing actions and legacy views use completed for today.
+    if (old?.completed) was.add(previousDay);
+    else was.delete(previousDay);
+    const done = new Set(task.completedDates ?? was);
+    if (task.completed) done.add(today);
+    else done.delete(today);
+    for (const date of new Set([...was, ...done])) {
+      const completed = done.has(date);
+      if (completed === was.has(date)) continue;
+      writeRevision(doc, 'completion', `${task.id}/${date}`, { taskId: task.id, date, completed });
+    }
+  }
+}
 export function commitView(doc, before, after) {
   const previous = viewEntities(before), next = viewEntities(after);
   for (const [key, value] of next) if (!previous.has(key) || canonical(previous.get(key).payload) !== canonical(value.payload)) writeRevision(doc, value.type, value.id, value.payload);
-  for (const [key, value] of previous) if (!next.has(key) && value.type !== 'completion') writeRevision(doc, value.type, value.id, value.payload, { deleted: true });
+  for (const [key, value] of previous) if (!next.has(key)) writeRevision(doc, value.type, value.id, value.payload, { deleted: true });
+  commitCompletions(doc, before, after);
   // New tasks sort first, without generating edits for every existing task.
   const current = currentEntities(doc);
   const positions = [...current.values()].filter(r => r.entityType === 'order' && !r.deleted).map(r => r.payload.position);
@@ -174,7 +226,9 @@ export function commitView(doc, before, after) {
   for (const value of newTasks.reverse()) writeRevision(doc, 'order', value.id, { position: --min });
   doc.local = localFromView(after);
   const date = isoDate(after.lastActiveDate);
-  for (const task of [...DAY_KEYS.flatMap(day => after.itemsByDay[day]), ...after.recurringItems]) if (task.notified) doc.receipts[`${task.id}/${date}/${task.time}`] = true;
+  for (const task of [...after.itemsByDay.today, ...after.recurringItems]) {
+    if (task.notified && task.time) doc.receipts[`${task.id}/${date}/${task.time}`] = true;
+  }
 }
 export function setTaskOrder(doc, ids, movedId) {
   const current = currentEntities(doc);
@@ -192,7 +246,9 @@ export function projectView(doc, base, today = dateInZone(doc.sync.timeZone)) {
   Object.assign(view, { schemaVersion: 3, itemsByDay: { today: [], tomorrow: [], dayAfterTomorrow: [] }, recurringItems: [], projects: [], tags: [], lastActiveDate: today });
   view.settings = sanitizeLocalSettings(view.settings);
   if (doc.local.settings) view.settings = { ...view.settings, ...sanitizeLocalSettings(doc.local.settings) };
-  view.selectedDay = doc.local.selectedDay || view.selectedDay;
+  const selected = doc.local.selectedDay || view.selectedDay;
+  view.selectedDay = DAY_KEYS.includes(selected) ? selected : validDate(selected) ? dayKey(selected, today) : 'today';
+  view.itemsByDay[view.selectedDay] ??= [];
   const memoEntity = current.get('memo:main');
   view.memo = { text: memoEntity?.payload.text || '', expanded: !!doc.local.memoExpanded, persisted: !!memoEntity };
   const identityAliases = categoryAliases(doc);
@@ -208,7 +264,15 @@ export function projectView(doc, base, today = dateInZone(doc.sync.timeZone)) {
     view[kind].sort((a, b) => compareText(a.id, b.id));
   }
   const liveProject = new Set(view.projects.map(x => x.id)), liveTags = new Set(view.tags.map(x => x.id));
-  const completions = new Map([...current.values()].filter(r => r.entityType === 'completion' && !r.deleted).map(r => [r.entityId, r.payload.completed]));
+  const completions = new Map(), completedByTask = new Map();
+  for (const r of current.values()) {
+    if (r.entityType !== 'completion' || r.deleted) continue;
+    const { taskId, date, completed } = r.payload;
+    completions.set(r.entityId, completed);
+    if (!completed) continue;
+    if (!completedByTask.has(taskId)) completedByTask.set(taskId, []);
+    completedByTask.get(taskId).push(date);
+  }
   for (const r of current.values()) {
     if (r.entityType !== 'task' || r.deleted) continue;
     const task = clone(r.payload), project = aliases.get(`projects:${task.projectId}`) || task.projectId;
@@ -216,6 +280,7 @@ export function projectView(doc, base, today = dateInZone(doc.sync.timeZone)) {
     task.tagIds = [...new Set(task.tagIds.map(id => aliases.get(`tags:${id}`) || id).filter(id => liveTags.has(id)))];
     task.notified = !!doc.receipts[`${task.id}/${today}/${task.time}`];
     if (task.kind === 'daily') {
+      task.completedDates = (completedByTask.get(task.id) || []).sort();
       task.completed = completions.get(`${task.id}/${today}`) || false;
       let day = task.completed ? today : shiftDate(today, -1), streak = 0;
       while (completions.get(`${task.id}/${day}`)) { streak++; day = shiftDate(day, -1); }
@@ -230,9 +295,9 @@ export function projectView(doc, base, today = dateInZone(doc.sync.timeZone)) {
       task.streak = streak; task.lastDone = streak ? (task.completed ? today : shiftDate(today, -1)) : null;
       view.recurringItems.push(task);
     } else {
-      const offset = Math.round((Date.parse(task.scheduledDate) - Date.parse(today)) / 86400000);
-      if (offset < 0 && task.completed) continue;
-      if (offset <= 2) view.itemsByDay[DAY_KEYS[Math.max(0, offset)]].push(task);
+      if (task.scheduledDate < today && task.completed) continue;
+      const key = dayKey(task.scheduledDate, today);
+      (view.itemsByDay[key] ??= []).push(task);
     }
   }
   const position = t => current.get(`order:${t.id}`)?.payload.position ?? -t.createdAt;
