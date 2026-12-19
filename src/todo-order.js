@@ -10,13 +10,14 @@ export function reorderItems(items, orderedIds) {
 }
 
 // Reorder only visible slots, retaining filtered-out tasks and their metadata.
-export function reorderVisibleItems(items, orderedIds) {
+export function reorderVisibleItems(items, orderedIds, groupByCompletion = true) {
   const ids = new Set(orderedIds);
   const byId = new Map(items.map(item => [item.id, item]));
   if (ids.size !== orderedIds.length || orderedIds.some(id => !byId.has(id))) return items;
   if (!orderedIds.length) return items;
   let index = 0;
   const merged = items.map(item => ids.has(item.id) ? orderedIds[index++] : item.id);
+  if (!groupByCompletion) return merged.map((id) => byId.get(id));
   return reorderItems(items, merged);
 }
 export function recentTasks(itemsByDay) {

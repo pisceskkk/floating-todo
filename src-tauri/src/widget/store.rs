@@ -10,7 +10,8 @@ use crate::storage::{checkpoint_wal_if_mobile, open_read_connection, open_writab
 
 use super::date::{format_iso_days, parse_iso_days};
 use super::projection::{
-    entity_heads, project_widget_snapshot, revision_state, Revision, WidgetSnapshot,
+    entity_heads, project_widget_snapshot, recurring_occurs_on, revision_state, Revision,
+    WidgetSnapshot,
 };
 
 pub const DEFAULT_TIME_ZONE: &str = "Asia/Shanghai";
@@ -76,7 +77,8 @@ pub fn widget_toggle_task(
     kind_hint: Option<&str>,
     today: &str,
 ) -> Result<(WidgetSnapshot, Vec<Value>), String> {
-    let today_norm = format_iso_days(parse_iso_days(today)?)?;
+    let today_days = parse_iso_days(today)?;
+    let today_norm = format_iso_days(today_days)?;
     let mut db = open_writable_connection(db_path)?;
     let tx = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -125,6 +127,11 @@ pub fn widget_toggle_task(
         .and_then(|v| v.as_str())
         .or_else(|| kind_hint.filter(|k| matches!(*k, "daily" | "one_off")))
         .unwrap_or("one_off");
+
+    // A widget action can outlive its snapshot after midnight or a sync.
+    if kind == "daily" && !recurring_occurs_on(&task_winner.payload, today_days) {
+        return Err("该任务今天无需打卡".into());
+    }
 
     let clock_time = doc
         .get("clock")
@@ -430,6 +437,69 @@ mod tests {
         let loaded = widget_load_snapshot(&path, "2026-11-23").unwrap();
         assert_eq!(loaded.local_generation, 5);
 
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn projects_recurring_tasks_only_on_scheduled_dates() {
+        let mut doc = json!({
+            "schemaVersion": 3,
+            "revisions": [{
+                "revisionId": "r1", "entityType": "task", "entityId": "series",
+                "parentRevisionIds": [], "deviceId": "dev-a", "modifiedAt": 100,
+                "logicalCounter": 0, "deleted": false,
+                "payload": { "id": "series", "kind": "daily", "title": "复盘" }
+            }]
+        });
+        for (rule, start, date, due) in [
+            ("daily", "2024-01-31", "2024-01-30", false),
+            ("daily", "2024-01-31", "2024-01-31", true),
+            ("weekdays", "2024-02-02", "2024-02-02", true),
+            ("weekdays", "2024-02-02", "2024-02-03", false),
+            ("weekdays", "2024-02-02", "2024-02-04", false),
+            ("weekdays", "2024-02-02", "2024-02-05", true),
+            ("weekly", "2024-02-02", "2024-01-26", false),
+            ("weekly", "2024-02-02", "2024-02-08", false),
+            ("weekly", "2024-02-02", "2024-02-09", true),
+            ("monthly", "2024-01-31", "2024-02-28", false),
+            ("monthly", "2024-01-31", "2024-02-29", true),
+            ("monthly", "2024-01-31", "2024-03-29", false),
+            ("monthly", "2024-01-31", "2024-03-31", true),
+            ("monthly", "2024-01-31", "2025-02-28", true),
+            ("monthly", "2024-01-20", "2024-02-29", false),
+        ] {
+            let task = &mut doc["revisions"][0]["payload"];
+            task["repeat"] = json!(rule);
+            task["scheduledDate"] = json!(start);
+            let snap = project_widget_snapshot(&doc, date).unwrap();
+            assert_eq!(!snap.daily_tasks.is_empty(), due, "{rule} {start} on {date}");
+        }
+    }
+
+    #[test]
+    fn stale_widget_cannot_toggle_a_weekly_task_on_an_off_day() {
+        let path = temp_db_path("weekly.sqlite3");
+        let doc = json!({
+            "schemaVersion": 3, "localGeneration": 1, "deviceId": "dev-a",
+            "clock": [100, 0], "outbox": [],
+            "revisions": [{
+                "revisionId": "r1", "entityType": "task", "entityId": "series",
+                "parentRevisionIds": [], "deviceId": "dev-a", "modifiedAt": 100,
+                "logicalCounter": 0, "deleted": false,
+                "payload": { "id": "series", "kind": "daily", "title": "周报",
+                             "repeat": "weekly", "scheduledDate": "2024-02-02" }
+            }]
+        });
+        seed_db(&path, &doc);
+
+        let toggle = |date| widget_toggle_task(&path, "series", Some("daily"), date);
+        let (done, _) = toggle("2024-02-02").unwrap();
+        assert!(done.daily_tasks[0].completed);
+        assert_eq!(done.daily_tasks[0].streak, 0);
+        assert!(toggle("2024-02-03").is_err());
+        let next = widget_load_snapshot(&path, "2024-02-09").unwrap();
+        assert_eq!(next.local_generation, done.local_generation);
+        assert!(!next.daily_tasks[0].completed);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

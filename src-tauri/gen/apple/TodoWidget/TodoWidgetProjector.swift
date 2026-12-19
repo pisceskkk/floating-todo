@@ -264,6 +264,31 @@ enum TodoWidgetProjector {
         return heads.filter { revisionState($0) == targetState }.map(\.revisionId)
     }
 
+    /// Recurring tasks share the v3 "daily" kind. Match schedule.js on civil dates.
+    static func recurringOccursOn(_ payload: [String: Any], today: Int64) -> Bool {
+        let rule = (payload["repeat"] as? String) ?? "daily"
+        guard let date = payload["scheduledDate"], !(date is NSNull) else {
+            return rule == "daily" // Legacy habits have no start date.
+        }
+        guard let iso = date as? String, let start = TodoWidgetDate.parseIsoDays(iso),
+              today >= start else { return false }
+        switch rule {
+        case "daily":
+            return true
+        case "weekdays":
+            let weekday = (today + 3) % 7 // 1970-01-01 was Thursday.
+            return (weekday + 7) % 7 < 5
+        case "weekly":
+            return (today - start) % 7 == 0
+        case "monthly":
+            let anchor = TodoWidgetDate.civilFromDays(start).2
+            let day = TodoWidgetDate.civilFromDays(today).2
+            return day == anchor || (day < anchor && TodoWidgetDate.civilFromDays(today + 1).2 == 1)
+        default:
+            return false
+        }
+    }
+
     static func projectSnapshot(doc: [String: Any], explicitToday: String? = nil) -> WidgetSnapshotData {
         let tzId = documentTimeZone(doc)
         let today = explicitToday ?? TodoWidgetDate.todayIso(timeZoneId: tzId)
@@ -336,14 +361,16 @@ enum TodoWidgetProjector {
             let projectColor = (proj?.1.isEmpty == false) ? proj?.1 : nil
 
             if kind == "daily" {
+                guard recurringOccursOn(p, today: todayDays) else { continue }
                 let done = completions["\(id)/\(today)"] ?? false
-                let streak = computeDailyStreak(
+                let isDaily = (p["repeat"] as? String ?? "daily") == "daily"
+                let streak = isDaily ? computeDailyStreak(
                     taskId: id,
                     today: today,
                     doneToday: done,
                     legacy: p["legacyStreak"] as? [String: Any],
                     completions: completions
-                )
+                ) : 0
                 daily.append((
                     WidgetTaskItem(
                         id: id,

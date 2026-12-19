@@ -1,5 +1,7 @@
 //! Floating Todo Tauri v2 backend entrypoint and cross-platform command bindings.
 
+#[cfg(target_os = "windows")]
+mod agent;
 #[cfg(target_os = "android")]
 mod android_bridge;
 mod credential_store;
@@ -264,6 +266,10 @@ pub fn run() {
             lan::lan_pair,
             lan::lan_pull,
             lan::lan_poll,
+            #[cfg(target_os = "windows")]
+            agent::agent_poll,
+            #[cfg(target_os = "windows")]
+            agent::agent_reply,
             storage::storage_load,
             storage::storage_save,
             storage::webdav::sync_set_password,
@@ -283,6 +289,9 @@ pub fn run() {
 
             #[cfg(desktop)]
             desktop::setup(app)?;
+
+            #[cfg(target_os = "windows")]
+            agent::start(app.handle());
 
             Ok(())
         })

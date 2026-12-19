@@ -206,6 +206,7 @@ export function pinTaskAsRecurring(state, id, from) {
   item.streak = item.streak || 0;
   item.lastDone = item.lastDone || null;
   delete item.scheduledDate;
+  delete item.repeat;
   state.recurringItems.unshift(item);
   return item;
 }
@@ -216,6 +217,8 @@ export function unpinRecurringTask(state, id, todayIso) {
   const [item] = state.recurringItems.splice(idx, 1);
   item.completed = false;
   item.scheduledDate = todayIso;
+  delete item.repeat;
+  delete item.completedDates;
   delete item.streak;
   delete item.lastDone;
   state.itemsByDay.today.unshift(item);

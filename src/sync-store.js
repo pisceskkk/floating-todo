@@ -156,6 +156,9 @@ export class SyncStore {
         const next = structuredClone(this.doc);
         const known = new Set(next.revisions.map((r) => r.revisionId));
         const added = mergeRevisions(next, disk.revisions);
+        // Local writers can acknowledge different notifications in one
+        // generation. Their receipts never leave this device.
+        next.receipts = { ...disk.receipts, ...next.receipts };
         const diskOutbox = new Set(disk.outbox || []);
         const pending = new Set(next.outbox);
         for (const r of disk.revisions) {

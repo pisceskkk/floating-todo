@@ -10,7 +10,7 @@ const newId = () => crypto.randomUUID();
 const cleanName = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
 
 export function allTasks(state) {
-  return [...DAY_KEYS.flatMap((day) => state.itemsByDay[day]), ...state.recurringItems];
+  return [...Object.values(state.itemsByDay).flat(), ...state.recurringItems];
 }
 
 export function ensureCategory(state, kind, value) {
@@ -50,7 +50,7 @@ export function removeCategory(state, kind, id, deleteTasks = false) {
     if (kind === "tags") return { ...task, tagIds: task.tagIds.filter((tagId) => tagId !== id) };
     return task;
   });
-  for (const day of DAY_KEYS) state.itemsByDay[day] = transform(state.itemsByDay[day]);
+  for (const day of Object.keys(state.itemsByDay)) state.itemsByDay[day] = transform(state.itemsByDay[day]);
   state.recurringItems = transform(state.recurringItems);
 }
 

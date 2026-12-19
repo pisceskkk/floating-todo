@@ -51,7 +51,8 @@ export function createWindowController({
         before = await frame();
         const monitor = native ? await api.currentMonitor() : null;
         const area = monitor?.workArea || (monitor && { position: monitor.position, size: monitor.size });
-        const size = next === 'panel' ? lastFullSize : next === 'mini' ? BAR_SIZE : next === 'stack' ? STACK_SIZE : next === 'tasks' ? TASKS_SIZE : CAPTURE_SIZE;
+        const size = next === 'panel' ? lastFullSize : next === 'planning' ? PANEL_DEFAULT
+          : next === 'mini' ? BAR_SIZE : next === 'stack' ? STACK_SIZE : next === 'tasks' ? TASKS_SIZE : CAPTURE_SIZE;
         let anchor = before;
         if (previous !== 'panel' && previous !== 'mini') {
           const width = Math.round(BAR_SIZE.width * before.scale);
@@ -68,7 +69,7 @@ export function createWindowController({
         if (next === 'panel' || (previous === 'panel' && next === 'mini')) {
           bounds = anchoredBounds(anchor, size, area);
         } else {
-          const result = floatingBounds(anchor, size, area, previous === 'stack' || previous === 'tasks' || previous === 'quick' ? direction : null);
+          const result = floatingBounds(anchor, size, area, ['stack', 'tasks', 'quick', 'planning'].includes(previous) ? direction : null);
           bounds = result.bounds;
           direction = result.direction;
         }

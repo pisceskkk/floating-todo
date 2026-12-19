@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::date::{days_between, format_iso_days, parse_iso_days, shift_date};
+use super::date::{civil_from_days, days_between, format_iso_days, parse_iso_days, shift_date};
 
 const DAY_KEYS: [&str; 3] = ["today", "tomorrow", "dayAfterTomorrow"];
 
@@ -266,6 +266,35 @@ fn entity_heads_with_aliases(
     groups
 }
 
+fn repeat_rule(payload: &Value) -> &str {
+    payload.get("repeat").and_then(Value::as_str).unwrap_or("daily")
+}
+
+/// Recurring tasks share the v3 "daily" kind. Match schedule.js on civil dates.
+pub(super) fn recurring_occurs_on(payload: &Value, today: i64) -> bool {
+    let repeat = repeat_rule(payload);
+    let Some(date) = payload.get("scheduledDate").filter(|v| !v.is_null()) else {
+        return repeat == "daily"; // Legacy habits have no start date.
+    };
+    let Some(start) = date.as_str().and_then(|s| parse_iso_days(s).ok()) else {
+        return false;
+    };
+    if today < start {
+        return false;
+    }
+    match repeat {
+        "daily" => true,
+        "weekdays" => (today + 3).rem_euclid(7) < 5, // 1970-01-01 was Thursday.
+        "weekly" => (today - start) % 7 == 0,
+        "monthly" => {
+            let anchor = civil_from_days(start).2;
+            let day = civil_from_days(today).2;
+            day == anchor || (day < anchor && civil_from_days(today + 1).2 == 1)
+        }
+        _ => false,
+    }
+}
+
 pub fn project_widget_snapshot(doc: &Value, today: &str) -> Result<WidgetSnapshot, String> {
     let today_days = parse_iso_days(today)?;
     let today_norm = format_iso_days(today_days)?;
@@ -406,6 +435,9 @@ pub fn project_widget_snapshot(doc: &Value, today: &str) -> Result<WidgetSnapsho
         }
 
         if kind == "daily" {
+            if !recurring_occurs_on(p, today_days) {
+                continue;
+            }
             let completed = *completions
                 .get(&format!("{id}/{today_norm}"))
                 .unwrap_or(&false);
@@ -471,7 +503,7 @@ pub fn project_widget_snapshot(doc: &Value, today: &str) -> Result<WidgetSnapsho
                     project_name,
                     project_color,
                     tag_ids,
-                    streak,
+                    streak: if repeat_rule(p) == "daily" { streak } else { 0 },
                 },
                 created_at,
             ));

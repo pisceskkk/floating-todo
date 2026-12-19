@@ -4,7 +4,7 @@
 
 **A lightweight, always-on, offline-first cross-platform floating todo & habit widget**
 
-Focused on **Today / Tomorrow / Day After** · Available on **macOS / Windows / Android / iOS** · Zero ads, no account required · Decentralized sync via **Iroh P2P / LAN / Tailscale / WebDAV**
+**Today / Tomorrow / Day After** shortcuts and a calendar · Available on **macOS / Windows / Android / iOS** · Zero ads, no account required · Decentralized sync via **Iroh P2P / LAN / Tailscale / WebDAV**
 
 [简体中文](README.md) · [English](README.en.md) · [Downloads](https://github.com/pisceskkk/floating-todo/releases)
 
@@ -36,8 +36,11 @@ Focused on **Today / Tomorrow / Day After** · Available on **macOS / Windows / 
 
 ## 🚀 Key Highlights
 
-### 1. Three-Day Focus + Daily Habit Streaks
-- **Built for near-term execution**: Focuses strictly on **Today / Tomorrow / Day After Tomorrow**. Overdue unfinished tasks automatically roll over to Today at midnight—nothing slips through the cracks, and no endless backlog piles up.
+### 1. Calendar, recurring schedules and reminders
+- Use the three day shortcuts or **More** to choose a future date. The clock button sets the hour and minute. Unfinished overdue tasks still roll over at midnight.
+- Type `every Tuesday 16:00 Review` and choose a 10-minute advance reminder to get alerts at 15:50 and 16:00. Repeat daily, Monday through Friday, weekly or monthly. Short months use their last day and keep the original day for subsequent months.
+- Upgrade all synced devices before using new schedules. Old clients may show a series every day and discard its rule or advance reminder when editing it.
+- Windows users can add and list tasks using the [local CLI and Agent example](docs/agenda-cli.md).
 - **Tasks and habits unified**: Pin any task as a recurring **Daily** habit with automatic streak tracking (🔥) and a lightweight confetti celebration on completion.
 - **Global memo**: Optional collapsible scratchpad at the bottom of the panel for meeting links, quick notes, and ideas.
 
@@ -101,7 +104,7 @@ Powered by local **SQLite (WAL mode)** and an **immutable Revision DAG**, every 
 
 | Category | Capabilities |
 | :--- | :--- |
-| **Task Management** | Today / Tomorrow / Day After views · Midnight overdue rollover · Move across days · Task descriptions with auto-linkified URLs · Clear completed |
+| **Task Management** | Day shortcuts and calendar · Midnight overdue rollover · Move across days · Task descriptions with auto-linkified URLs · Clear completed |
 | **Habit Tracking** | Persistent **Daily** section · Per-day completion history · Streak counter (🔥) · One-click convert between one-off task and daily habit |
 | **Input & Classification** | Natural-language day & time parsing (`15:00`, `下午3点半`, etc.) · `+project` & `#tag` tokens (with quoted multi-word names) · Live autocomplete · Category manager & combined filtering |
 | **Ordering & Interaction** | Pointer-event drag-and-drop (WebView-safe) · Keyboard `Alt + ↑ / ↓` reordering · Touch long-press drag on mobile · Reordering scoped within incomplete/completed groups |

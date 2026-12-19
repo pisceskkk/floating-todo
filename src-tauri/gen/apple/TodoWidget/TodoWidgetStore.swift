@@ -100,6 +100,17 @@ enum TodoWidgetStore {
             return TodoWidgetProjector.projectSnapshot(doc: doc, explicitToday: today)
         }
 
+        // A widget action can outlive its snapshot after midnight or a sync.
+        let kind = (taskWinner.payload["kind"] as? String) ?? "one_off"
+        if kind == "daily" {
+            guard let todayDays = TodoWidgetDate.parseIsoDays(today),
+                  TodoWidgetProjector.recurringOccursOn(taskWinner.payload, today: todayDays)
+            else {
+                rollback()
+                return TodoWidgetProjector.projectSnapshot(doc: doc, explicitToday: today)
+            }
+        }
+
         let clockArr = doc["clock"] as? [NSNumber] ?? []
         let clockTime = clockArr.first?.int64Value ?? 0
         let clockCounter = clockArr.count > 1 ? clockArr[1].int64Value : 0
@@ -109,7 +120,6 @@ enum TodoWidgetStore {
         doc["clock"] = [time, counter]
 
         let revisionId = UUID().uuidString.lowercased()
-        let kind = (taskWinner.payload["kind"] as? String) ?? "one_off"
         let newRev: [String: Any]
         let entityKey: String
 

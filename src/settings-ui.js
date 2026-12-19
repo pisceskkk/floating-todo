@@ -48,6 +48,7 @@ export function openRowMenu({ id, day, anchorEl, task, onAction }) {
   menu.setAttribute('role', 'menu');
   menu.innerHTML =
     `<button type="button" role="menuitem" data-m="edit">${ICONS.pencil}<span>编辑</span></button>` +
+    `<button type="button" role="menuitem" data-m="schedule">${ICONS.clock}<span>日期与提醒</span></button>` +
     `<button type="button" role="menuitem" data-m="detail">${ICONS.note}<span>${task.detail ? '编辑描述' : '添加描述'}</span></button>` +
     `<button type="button" role="menuitem" data-m="categories">#<span>项目与标签</span></button>` +
     `<button type="button" role="menuitem" data-m="pin">${ICONS.repeat}<span>设为每天</span></button>` +
@@ -103,7 +104,7 @@ export function openDetailEditor({ day, task, classificationUI, onSave }) {
     </div>`;
 
   const { overlay, close } = openModal({
-    title: `${DAY_TITLE[day]}待办详情`,
+    title: `${DAY_TITLE[day] || day}待办详情`,
     bodyHtml,
     closeAttr: 'data-de="cancel"',
     autoFocus: false,
