@@ -25,6 +25,9 @@
   --warning-text: #a84e00;
   --danger-text: #d0241c;
 
+  /* Foreground drawn on solid semantic fills (--accent-solid-bg / --green / --danger) */
+  --fill-fg: #fff;
+
   /* Surface & material primitives (Light default) */
   --panel-top: 252, 253, 255;
   --panel-bottom: 238, 243, 251;

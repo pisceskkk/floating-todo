@@ -39,6 +39,22 @@ interface AppSettings {
   customBg: string | null;
   shadowEnabled: boolean;
   remindersEnabled: boolean;
+  themeId: string;
+  /** Per-theme opacity overrides keyed by theme id. The default theme uses `opacity`. */
+  themeOpacity?: Record<string, number>;
+}
+
+interface ThemePreset {
+  id: string;
+  name: string;
+  /** Forced light/dark, or null to follow settings.appearance. */
+  appearance: 'light' | 'dark' | null;
+  /** Forced surface, or null for the platform default. */
+  surface: 'flat' | null;
+  /** Whether the user's custom background color applies. */
+  customBg: boolean;
+  /** Default surface opacity, or null to use settings.opacity. */
+  opacity: number | null;
 }
 
 interface AppState {

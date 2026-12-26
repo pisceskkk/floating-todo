@@ -165,3 +165,56 @@ test('window chrome writes data-resolved-theme and reacts to prefers-color-schem
   chrome.dispose();
   assert.equal(listener, null);
 });
+
+test('a theme preset with a forced appearance ignores prefers-color-scheme changes until the default preset returns', () => {
+  let dark = true;
+  let listener = null;
+  const fakeWin = {
+    matchMedia() {
+      return {
+        get matches() { return dark; },
+        addEventListener(type, fn) { if (type === 'change') listener = fn; },
+        removeEventListener(type, fn) { if (type === 'change' && listener === fn) listener = null; },
+      };
+    },
+  };
+  const doc = {
+    documentElement: {
+      dataset: {},
+      style: { setProperty() {}, removeProperty() {} },
+    },
+  };
+  const state = { settings: { appearance: 'system', opacity: 0.7, shadowEnabled: true, themeId: 'cyberpunk-hologram' } };
+  const platform = detectPlatform({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', hasTauriInternals: false, hasTauri: false });
+  const chrome = createWindowChromeController({
+    platform,
+    bridge: { invoke: null, appWindow: null, setIgnoreCursorEvents: () => {}, setWindowSurface: async () => 'flat' },
+    windowUI: { mode: 'panel', transitioning: false },
+    getState: () => state,
+    save: () => {},
+    render: () => {},
+    doc,
+    win: fakeWin,
+  });
+
+  chrome.applyWindowChrome();
+  assert.equal(doc.documentElement.dataset.themePack, 'cyberpunk-hologram');
+  assert.equal(doc.documentElement.dataset.theme, 'dark');
+  assert.equal(doc.documentElement.dataset.resolvedTheme, 'dark');
+
+  // The system flips to light while the user preference is still 'system': the preset wins.
+  dark = false;
+  listener();
+  assert.equal(doc.documentElement.dataset.theme, 'dark');
+  assert.equal(doc.documentElement.dataset.resolvedTheme, 'dark');
+
+  // Default preset: the stored preference applies again and tracks the system.
+  state.settings.themeId = 'default';
+  chrome.applyWindowChrome();
+  assert.equal(doc.documentElement.dataset.themePack, 'default');
+  assert.equal(doc.documentElement.dataset.theme, 'system');
+  assert.equal(doc.documentElement.dataset.resolvedTheme, 'light');
+
+  chrome.dispose();
+  assert.equal(listener, null);
+});

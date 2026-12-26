@@ -701,6 +701,8 @@ test('commitLocal persists doc.local preferences without running Revision DAG di
   view.settings.opacity = 0.42;
   view.settings.appearance = 'dark';
   view.settings.customBg = '20, 30, 40';
+  view.settings.themeId = 'cyberpunk-hologram';
+  view.settings.themeOpacity = { 'cyberpunk-hologram': 0.36 };
   view.selectedDay = 'tomorrow';
   view.memo.expanded = true;
 
@@ -713,6 +715,8 @@ test('commitLocal persists doc.local preferences without running Revision DAG di
   assert.equal(store.doc.local.settings.opacity, 0.42);
   assert.equal(store.doc.local.settings.appearance, 'dark');
   assert.equal(store.doc.local.settings.customBg, '20, 30, 40');
+  assert.equal(store.doc.local.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(store.doc.local.settings.themeOpacity, { 'cyberpunk-hologram': 0.36 });
   assert.equal(store.doc.local.selectedDay, 'tomorrow');
   assert.equal(store.doc.local.memoExpanded, true);
 
@@ -721,6 +725,8 @@ test('commitLocal persists doc.local preferences without running Revision DAG di
   const loadedView = await reloaded.init(snapshot());
   assert.equal(loadedView.settings.opacity, 0.42);
   assert.equal(loadedView.settings.appearance, 'dark');
+  assert.equal(loadedView.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(loadedView.settings.themeOpacity, { 'cyberpunk-hologram': 0.36 });
   assert.equal(loadedView.selectedDay, 'tomorrow');
   assert.equal(loadedView.memo.expanded, true);
 });

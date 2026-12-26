@@ -2,6 +2,7 @@
  * Windows/Linux theme, iOS/Android status bar & backing color), and Windows desktop mode. */
 import { rgbToHex } from '../shared.js';
 import { normalizeOpacity } from '../domain/task-actions.js';
+import { DEFAULT_THEME_ID, resolveTheme } from '../domain/themes.js';
 import { createPlatformProfile } from './platform-profile.js';
 
 export function createWindowChromeController({
@@ -33,6 +34,15 @@ export function createWindowChromeController({
     return prefersDarkMedia?.matches ? 'dark' : 'light';
   }
 
+  function activePreset(settings = getState()?.settings) {
+    return resolveTheme(settings?.themeId);
+  }
+
+  /* The appearance actually applied: a preset's forced appearance wins over the user's preference. */
+  function effectiveAppearance(settings) {
+    return activePreset(settings).appearance || settings?.appearance || 'system';
+  }
+
   function applyResolvedTheme(appearance) {
     const root = doc.documentElement;
     if (!root?.dataset) return;
@@ -40,7 +50,7 @@ export function createWindowChromeController({
   }
 
   const onColorSchemeChange = () => {
-    const appearance = getState()?.settings?.appearance || 'system';
+    const appearance = effectiveAppearance(getState()?.settings);
     applyResolvedTheme(appearance);
     if (appearance === 'system') syncNativeSurface();
   };
@@ -53,6 +63,8 @@ export function createWindowChromeController({
   }
 
   function wantsNativeLiquidGlass() {
+    // Presets that declare a flat surface never attach native glass.
+    if (activePreset().surface === 'flat') return false;
     if (
       !platformProfile.capabilities.liquidGlass ||
       platform.isMobile ||
@@ -78,21 +90,30 @@ export function createWindowChromeController({
     return 'flat';
   }
 
-  function resolvedOpacity(settings) {
+  /* Preset opacity: the value remembered for that preset, else the preset's own default.
+   * The default preset keeps using the user's global opacity slider value. */
+  function resolvedOpacity(settings = getState()?.settings) {
     if (platform.isMobile) return 1;
+    const preset = activePreset(settings);
+    if (preset.id !== DEFAULT_THEME_ID) {
+      const remembered = settings?.themeOpacity?.[preset.id];
+      if (Number.isFinite(remembered)) return remembered;
+      if (Number.isFinite(preset.opacity)) return preset.opacity;
+    }
     return normalizeOpacity(settings?.opacity);
   }
 
   function buildNativeSurfaceRequest() {
     const settings = getState().settings;
+    const preset = activePreset(settings);
     const mode = platform.isMobile ? 'panel' : windowUI.mode;
     const liquidGlass = wantsNativeLiquidGlass();
     const surface = liquidGlass ? 'liquid' : 'flat';
     const radius = mode === 'mini' ? 18 : 24;
     const inset = 12;
-    const theme = settings.appearance || 'system';
+    const theme = effectiveAppearance(settings);
     const opacity = resolvedOpacity(settings);
-    const customBg = settings.customBg ? rgbToHex(settings.customBg, null) : null;
+    const customBg = preset.customBg && settings.customBg ? rgbToHex(settings.customBg, null) : null;
     const key = liquidGlass
       ? `${liquidGlass}|${surface}|${theme}|${mode}|${radius}|${inset}|${opacity.toFixed(2)}|${customBg ?? ''}`
       : `${liquidGlass}|${surface}|${theme}|${platform.isMobile ? (customBg ?? '') : ''}`;
@@ -264,16 +285,18 @@ export function createWindowChromeController({
   function applyWindowChrome() {
     const root = doc.documentElement;
     const settings = getState().settings;
+    const preset = activePreset(settings);
     const surface = resolvedSurfaceStyle();
     const opacity = resolvedOpacity(settings);
-    const appearance = settings.appearance || 'system';
+    const appearance = effectiveAppearance(settings);
+    root.dataset.themePack = preset.id;
     root.dataset.theme = appearance;
     root.dataset.resolvedTheme = resolveEffectiveTheme(appearance);
     root.dataset.platformStyle = platformProfile.visualStyle;
     root.dataset.surface = surface;
     root.dataset.shadow = settings.shadowEnabled !== false ? 'on' : 'off';
     root.style.setProperty('--opacity', String(opacity));
-    if (settings.customBg) {
+    if (preset.customBg && settings.customBg) {
       root.style.setProperty('--panel-top', settings.customBg);
       root.style.setProperty('--panel-bottom', settings.customBg);
     } else {
@@ -298,6 +321,7 @@ export function createWindowChromeController({
 
   return {
     resolvedSurfaceStyle,
+    resolvedOpacity,
     shouldShowShadowToggle,
     applyWindowChrome,
     retryNativeSurfaceOnResize,

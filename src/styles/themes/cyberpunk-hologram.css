@@ -1,0 +1,375 @@
+/* ==========================================================================
+   7. Theme preset: cyberpunk-hologram (赛博全息)
+   Deep navy-black panel, neon cyan primary with mint / amber / pink semantic hues,
+   scanline texture and a neon rim glow. Forced dark + flat surface (no native glass).
+   Loaded last: the (0,3,1) root selector ties the strongest platform token blocks
+   and wins by source order, so no !important is needed.
+   The surface defaults to 30% opacity (src/domain/themes.js): the panel is meant to
+   be very transparent, while sheets, menus and toasts stay near-opaque.
+   ========================================================================== */
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] {
+  color-scheme: dark;
+
+  /* Typography: numeric labels get a system monospace HUD feel (no web fonts: CSP) */
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Roboto Mono", monospace;
+
+  /* Neon palette */
+  --accent: #00e5ff;
+  --accent-rgb: 0, 229, 255;
+  --accent-solid-bg: #00e5ff;
+  --accent-text: #62f3ff;
+  --fill-fg: #00161c;
+
+  --green: #00ff9d;
+  --green-rgb: 0, 255, 157;
+  --green-text: #45ffb0;
+  --warning-rgb: 255, 197, 61;
+  --warning-text: #ffc53d;
+  --danger: #ff2a6d;
+  --danger-rgb: 255, 42, 109;
+  --danger-text: #ff6b95;
+  --update-dot: #ff9f1c;
+
+  /* Ink */
+  --text: #d9f8ff;
+  --text-secondary: #9cc4e8;
+
+  /* Content plates: on a very transparent field every container keeps its own dark
+     translucent fill so text stays readable over whatever sits behind the window. */
+  --holo-plate: 4, 10, 24;
+
+  /* Panel: scanlines + a faint top sheen over a deep navy gradient (opacity slider still applies) */
+  --panel-top: 7, 11, 24;
+  --panel-bottom: 4, 6, 15;
+  --panel-blur: none;
+  --sheet-blur: none;
+  --scrim-blur: none;
+  --scrim-bg: rgba(2, 4, 12, 0.62);
+  --sheet-alpha: 0.96;
+  /* On a 30% field the texture has to read over whatever sits behind the window, so every
+     scanline pairs a dark stroke (shows on bright backdrops) with a cyan one (shows on dark). */
+  --holo-scanlines: repeating-linear-gradient(
+    0deg,
+    rgba(2, 6, 16, 0.34) 0 1px,
+    rgba(var(--accent-rgb), 0.08) 1px 2px,
+    transparent 2px 4px
+  );
+  /* Lit twin used by the sweep overlay: the same 4px period with a bright stroke on the cyan stroke's
+     slot, so it lands exactly on the surface lines when the overlay shares the surface's origin. */
+  --holo-scanlines-lit: repeating-linear-gradient(
+    0deg,
+    transparent 0 1px,
+    rgba(var(--accent-rgb), 0.72) 1px 2px,
+    transparent 2px 4px
+  );
+  --surface-bg:
+    var(--holo-scanlines),
+    linear-gradient(180deg, rgba(var(--accent-rgb), 0.06), transparent 38%),
+    linear-gradient(
+      165deg,
+      rgba(var(--panel-top), var(--opacity)),
+      rgba(var(--panel-bottom), calc(var(--opacity) * 0.92))
+    );
+  --sheet-bg: linear-gradient(
+    165deg,
+    rgba(9, 16, 34, var(--sheet-alpha)),
+    rgba(4, 6, 15, var(--sheet-alpha))
+  );
+
+  /* Lines */
+  --border: var(--accent-rgb);
+  --border-alpha: 0.38;
+  --divider: rgba(var(--accent-rgb), 0.14);
+  --outer-ring: rgba(var(--accent-rgb), 0.55);
+  --inner-highlight: rgba(var(--accent-rgb), 0.14);
+  --glass-rim: rgba(var(--accent-rgb), 0.12);
+  --check-border: rgba(var(--accent-rgb), 0.45);
+  --switch-track: rgba(var(--accent-rgb), 0.18);
+  --progress-track: rgba(var(--accent-rgb), 0.14);
+  --scrollbar-thumb: rgba(var(--accent-rgb), 0.3);
+  --scrollbar-thumb-hover: rgba(var(--accent-rgb), 0.55);
+
+  /* Rows */
+  --row-bg: var(--holo-plate);
+  --row-bg-alpha: 0.5;
+  --row-hover-alpha: 0.64;
+  --row-border-alpha: 0.14;
+  --row-shadow: none;
+
+  /* Controls */
+  --control-bg: var(--holo-plate);
+  --control-alpha: 0.45;
+  --control-hover-alpha: 0.6;
+  --control-stroke: rgba(var(--accent-rgb), 0.2);
+  --control-shadow: none;
+
+  /* Segmented controls */
+  --segment-bg: var(--holo-plate);
+  --segment-alpha: 0.45;
+  --selected-seg: var(--accent-rgb);
+  --selected-alpha: 0.24;
+  --selected-shadow:
+    0 0 0 0.5px rgba(var(--accent-rgb), 0.55),
+    0 0 10px rgba(var(--accent-rgb), 0.28);
+
+  /* Elevation: neon rim + glow, which stay fully visible on a transparent fill */
+  --shadow: rgba(0, 0, 0, 0.55);
+  --shadow-ambient: rgba(0, 0, 0, 0.35);
+  --sheet-shadow-color: rgba(0, 0, 0, 0.6);
+  --sheet-shadow-ambient: rgba(0, 0, 0, 0.4);
+  --surface-shadow:
+    0 0 0 0.5px var(--outer-ring),
+    0 0 16px rgba(var(--accent-rgb), 0.22),
+    0 0 36px rgba(var(--accent-rgb), 0.1),
+    0 10px 30px -6px var(--shadow);
+  --sheet-shadow:
+    0 0 0 0.5px rgba(var(--accent-rgb), 0.5),
+    0 0 20px rgba(var(--accent-rgb), 0.18),
+    0 18px 42px -8px var(--sheet-shadow-color);
+
+  /* Sharper corners on components; the panel radius is platform-owned (mobile is fullscreen) */
+  --radius-sm: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-sheet: 14px;
+
+  /* Platform-only tokens */
+  --m3-snackbar-bg: #0b1428;
+  --m3-snackbar-fg: #d9f8ff;
+  --m3-snackbar-action: #62f3ff;
+  --mobile-lifted-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(var(--accent-rgb), 0.3),
+    0 0 0 3px rgba(var(--accent-rgb), 0.2);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme]:not(.platform-mobile) {
+  --panel-radius: 16px;
+}
+
+/* Phones keep the panel opaque, so the dark plates that make text readable on the desktop's 30% field
+   vanish there: Android rows have no border and iOS groups have no separators. Lift the plate instead, so
+   every container reads as a lighter tonal surface over the panel. */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme].platform-mobile {
+  --holo-plate: 22, 36, 64;
+  --row-bg-alpha: 0.72;
+  --row-hover-alpha: 0.84;
+  --control-alpha: 0.6;
+  --control-hover-alpha: 0.75;
+  --segment-alpha: 0.6;
+}
+
+/* Legibility on a very transparent fill: every glyph carries a dark halo (sheets sit outside .panel) */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .panel {
+  text-shadow:
+    0 0 1px rgba(2, 6, 16, 0.95),
+    0 0 3px rgba(2, 6, 16, 0.85),
+    0 1px 3px rgba(2, 6, 16, 0.7);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .header .titles h1 {
+  text-shadow:
+    0 1px 3px rgba(2, 6, 16, 0.85),
+    0 0 14px rgba(var(--accent-rgb), 0.4);
+}
+
+/* Header title block gets the same plate as rows; padding is cancelled by negative margins, so layout is untouched */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .header .titles {
+  background: rgba(var(--holo-plate), 0.5);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  margin: -4px -8px;
+}
+
+/* Chips and sections that would otherwise sit directly on the transparent field */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .recurring {
+  background: rgba(var(--holo-plate), 0.45);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .count-pill,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .time-chip,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .streak-chip {
+  background: rgba(var(--holo-plate), 0.55);
+}
+
+/* List footer and empty state: the last un-plated text on the transparent field */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .clear-bar button,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty .ic,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty .a,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty .b,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty-clear-btn {
+  background: rgba(var(--holo-plate), 0.5);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty .a,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty .b {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .clear-bar button:hover,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .empty-clear-btn:hover {
+  background: rgba(var(--holo-plate), 0.66);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  color: var(--accent-text);
+}
+
+/* Project rows keep their tint on top of the plate (the flat rule drops the plate) */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .row[data-project-color] {
+  background:
+    linear-gradient(135deg, rgba(var(--project-rgb), 0.22), rgba(var(--project-rgb), 0.1)),
+    rgba(var(--row-bg), var(--row-bg-alpha));
+  border-color: rgba(var(--project-rgb), 0.55);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .row[data-project-color]:hover {
+  background:
+    linear-gradient(135deg, rgba(var(--project-rgb), 0.3), rgba(var(--project-rgb), 0.16)),
+    rgba(var(--row-bg), var(--row-hover-alpha));
+}
+
+/* Hover reads as a neon edge rather than just a darker plate */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .row:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.14);
+}
+
+/* Floating cards are small and text-dense: never drop below 65% fill */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-bar,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .quick-capture,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-task,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-empty {
+  --surface-bg:
+    var(--holo-scanlines),
+    linear-gradient(
+      165deg,
+      rgba(var(--panel-top), max(var(--opacity), 0.65)),
+      rgba(var(--panel-bottom), max(var(--opacity), 0.65))
+    );
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .count-pill,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .time-chip,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .recurring-count {
+  font-family: var(--font-mono);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .composer:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.85);
+  box-shadow:
+    0 0 0 2.5px rgba(var(--accent-rgb), 0.18),
+    0 0 14px rgba(var(--accent-rgb), 0.28);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .check.on {
+  box-shadow: 0 0 8px rgba(var(--green-rgb), 0.55);
+}
+
+/* Switches follow the accent on every platform (iOS/Android hard-code their own on-fill) */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .switch.on {
+  background: var(--accent);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .switch.on::after {
+  background: var(--fill-fg);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-bar {
+  --surface-radius: 10px;
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-task,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-empty {
+  --surface-radius: 8px;
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .quick-capture {
+  --surface-radius: 10px;
+}
+
+/* Hologram refresh: every few seconds a light beam sweeps down the surface and lights up the scanlines it
+   passes (a bright core line with a soft glow above and below, edged by dark bands so it also reads on a
+   bright backdrop). The overlay stays still and full-height, so its lit line pattern keeps the surface's
+   origin and phase; only the glow band (background-position) and a soft window that reveals the lit lines
+   (mask-position) travel. z-index -1 keeps it above the surface and below the content, so plates and text
+   are never crossed. translateZ(0) gives it a layer of its own, which confines the per-frame repaint to
+   this overlay. Disabled by base.css under prefers-reduced-motion, and switched off on mobile to save
+   battery. */
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme]:not(.platform-mobile):not([data-floating="true"]) .panel::after,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-bar::after,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .quick-capture::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    var(--holo-scanlines-lit),
+    linear-gradient(
+      to bottom,
+      transparent,
+      rgba(2, 6, 16, 0.55) 31%,
+      rgba(var(--accent-rgb), 0.05) 38%,
+      rgba(var(--accent-rgb), 0.18) 48%,
+      rgba(236, 253, 255, 0.62) 50%,
+      rgba(var(--accent-rgb), 0.18) 52%,
+      rgba(var(--accent-rgb), 0.05) 62%,
+      rgba(2, 6, 16, 0.55) 69%,
+      transparent
+    )
+    0 -120px / 100% 120px no-repeat;
+  /* Window for the lit lines: full strength around the core, half at the dark edges, gone at the band ends.
+     The glow passes through the same window, which is why its dark edges are specified stronger than they
+     read. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(0, 0, 0, 0.5) 30%,
+    #000 42%,
+    #000 58%,
+    rgba(0, 0, 0, 0.5) 70%,
+    transparent
+  );
+  -webkit-mask-size: 100% 120px;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: 0 -120px;
+  transform: translateZ(0);
+  /* 10s cycle: the beam takes 5s to cross the panel, then rests 5s. */
+  animation: holo-sweep 10s cubic-bezier(0.45, 0.05, 0.55, 0.95) 1.2s infinite;
+}
+
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-bar::after,
+html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .quick-capture::after {
+  background-position: 0 0, 0 -36px;
+  background-size: auto, 100% 36px;
+  -webkit-mask-size: 100% 36px;
+  -webkit-mask-position: 0 -36px;
+  /* Cards are tiny: 2.5s to cross, then rest. */
+  animation: holo-sweep-card 10s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.8s infinite;
+}
+
+/* From one band height above the surface to one surface height below it, so the beam is clear of both
+   edges at any size. The line pattern (first background layer) never moves: only the glow band and the
+   mask window do, and they share every keyframe so they stay locked together. */
+@keyframes holo-sweep {
+  0% { background-position: 0 0, 0 -120px; -webkit-mask-position: 0 -120px; }
+  50% { background-position: 0 0, 0 calc(100% + 120px); -webkit-mask-position: 0 calc(100% + 120px); }
+  100% { background-position: 0 0, 0 calc(100% + 120px); -webkit-mask-position: 0 calc(100% + 120px); }
+}
+
+@keyframes holo-sweep-card {
+  0% { background-position: 0 0, 0 -36px; -webkit-mask-position: 0 -36px; }
+  25% { background-position: 0 0, 0 calc(100% + 36px); -webkit-mask-position: 0 calc(100% + 36px); }
+  100% { background-position: 0 0, 0 calc(100% + 36px); -webkit-mask-position: 0 calc(100% + 36px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .panel::after,
+  html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .mini-bar::after,
+  html[data-theme-pack="cyberpunk-hologram"][data-theme][data-resolved-theme] .quick-capture::after {
+    display: none;
+  }
+}

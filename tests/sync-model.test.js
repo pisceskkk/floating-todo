@@ -81,10 +81,30 @@ test('legacy streak in v3 payload is retained without inventing historical check
 test('local preferences and notification receipts never create synchronized edits', () => {
   const s = base(); s.itemsByDay.today = [task('a', { time: '12:00' })]; const doc = seedDoc(s);
   const before = projectView(doc, s, '2026-10-20'), after = structuredClone(before), count = doc.revisions.length;
-  after.settings.opacity = .4; after.memo.expanded = true; after.selectedDay = 'tomorrow'; after.itemsByDay.today[0].notified = true;
+  after.settings.opacity = .4; after.settings.themeId = 'cyberpunk-hologram'; after.settings.themeOpacity = { 'cyberpunk-hologram': .4 }; after.memo.expanded = true; after.selectedDay = 'tomorrow'; after.itemsByDay.today[0].notified = true;
   commitView(doc, before, after); assert.equal(doc.revisions.length, count);
   const peer = fork(doc); peer.receipts = {}; peer.local = {};
   assert.equal(projectView(peer, s, '2026-10-20').itemsByDay.today[0].notified, false);
+  assert.equal(projectView(peer, s, '2026-10-20').settings.themeId, undefined);
+  assert.equal(projectView(peer, s, '2026-10-20').settings.themeOpacity, undefined);
+});
+test('theme id and per-theme opacity are device-local: they survive projection and backup export but never travel as revisions', () => {
+  const doc = seedDoc(base()); doc.sync.url = 'https://private.example';
+  const before = projectView(doc, base(), '2026-10-20'), after = structuredClone(before), count = doc.revisions.length;
+  after.settings.themeId = 'cyberpunk-hologram'; after.settings.themeOpacity = { 'cyberpunk-hologram': .35 };
+  commitView(doc, before, after);
+  assert.equal(doc.revisions.length, count);
+  assert.equal(doc.local.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(doc.local.settings.themeOpacity, { 'cyberpunk-hologram': .35 });
+  const projected = projectView(doc, base(), '2026-10-20');
+  assert.equal(projected.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(projected.settings.themeOpacity, { 'cyberpunk-hologram': .35 });
+  const backup = exportDocument(doc, projected);
+  assert.equal(backup.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(backup.settings.themeOpacity, { 'cyberpunk-hologram': .35 });
+  // A stored id that no longer exists still projects; the window chrome resolves it to the default preset.
+  doc.local.settings.themeId = 'removed-in-a-later-version';
+  assert.equal(projectView(doc, base(), '2026-10-20').settings.themeId, 'removed-in-a-later-version');
 });
 test('manual ordering is independent of content and survives a peer title edit', () => {
   const s = base(); s.itemsByDay.today = [task('a'), task('b'), task('c')]; const doc = seedDoc(s), peer = fork(doc);

@@ -176,7 +176,7 @@
 
 .menu button:hover {
   background: var(--accent-solid-bg);
-  color: #fff;
+  color: var(--fill-fg);
 }
 
 .menu button.danger {
@@ -185,7 +185,7 @@
 
 .menu button.danger:hover {
   background: var(--danger);
-  color: #fff;
+  color: var(--fill-fg);
 }
 
 .menu .sep {
@@ -843,14 +843,14 @@
 
 .data-btn.update-install-btn {
   background: var(--accent-solid-bg);
-  color: #fff;
+  color: var(--fill-fg);
   border-color: transparent;
   font-weight: 600;
 }
 
 .data-btn.update-install-btn:hover:not(:disabled) {
   background: var(--accent-solid-bg);
-  color: #fff;
+  color: var(--fill-fg);
   border-color: transparent;
   filter: brightness(1.08);
 }

@@ -62,10 +62,15 @@ test('backup-service exports clean v3 payload, rejects v2, previews diff counts,
   });
   const viewA = createDefaultState({ today });
   viewA.settings.surfaceStyle = 'glass';
+  viewA.settings.themeId = 'cyberpunk-hologram';
+  viewA.settings.themeOpacity = { 'cyberpunk-hologram': 0.36 };
 
   const backup = createBackupPayload(docA, viewA);
   assert.equal(backup.schemaVersion, 3);
   assert.equal('surfaceStyle' in backup.settings, false);
+  // The theme id rides along in the exported settings (import of settings is not implemented yet).
+  assert.equal(backup.settings.themeId, 'cyberpunk-hologram');
+  assert.deepEqual(backup.settings.themeOpacity, { 'cyberpunk-hologram': 0.36 });
 
   await assert.rejects(() => prepareBackupImport({ schemaVersion: 2 }));
   const revisions = await prepareBackupImport(backup);

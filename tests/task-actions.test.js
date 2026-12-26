@@ -22,12 +22,14 @@ import {
   restoreDeleteSnapshot,
 } from '../src/domain/task-actions.js';
 
-test('createDefaultState initializes 70% opacity, shadowEnabled, remindersEnabled, and omits legacy surfaceStyle', () => {
+test('createDefaultState initializes 70% opacity, shadowEnabled, remindersEnabled, the default theme, and omits legacy surfaceStyle', () => {
   const s = createDefaultState({ today: '2026-10-20' });
   assert.equal(s.settings.opacity, 0.7);
   assert.equal('surfaceStyle' in s.settings, false);
   assert.equal(s.settings.shadowEnabled, true);
   assert.equal(s.settings.remindersEnabled, true);
+  assert.equal(s.settings.themeId, 'default');
+  assert.equal('themeOpacity' in s.settings, false);
   assert.equal(s.lastActiveDate, '2026-10-20');
 });
 

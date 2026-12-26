@@ -2,6 +2,7 @@
 import { SCHEMA_VERSION } from './classification.js';
 import { DAY_KEYS, DEFAULT_TIME_ZONE, uid } from '../shared.js';
 import { dateInZone, shiftDate } from './sync-model.js';
+import { DEFAULT_THEME_ID } from './themes.js';
 
 export const DEFAULT_OPACITY = 0.7;
 
@@ -33,6 +34,7 @@ export function createDefaultState({
       clickThrough: false,
       shadowEnabled: true,
       remindersEnabled: true,
+      themeId: DEFAULT_THEME_ID,
     },
     memo: { text: '', expanded: false },
     lastActiveDate: today,

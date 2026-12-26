@@ -673,3 +673,180 @@ test('null, undefined, blank, and whitespace opacity values fall back to 0.70 in
     assert.equal(calls[0].opacity, 0.7);
   }
 });
+
+test('flat-surface theme preset forces dark, skips native Liquid Glass and ignores custom background on macOS', async () => {
+  const platform = detectPlatform({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+    platform: 'MacIntel',
+    hasTauriInternals: true,
+  });
+  const doc = createFakeDoc();
+  const root = doc.documentElement;
+  // The user picked light with a custom background; the preset overrides both.
+  const state = createTestState({ appearance: 'light', customBg: '220, 234, 255', themeId: 'cyberpunk-hologram' });
+  const windowUI = { mode: 'panel', transitioning: false };
+  const surfaceCalls = [];
+  const chrome = createWindowChromeController({
+    platform,
+    bridge: {
+      invoke: () => {},
+      appWindow: null,
+      setIgnoreCursorEvents: () => {},
+      async setWindowSurface(payload) {
+        surfaceCalls.push(payload);
+        return payload.liquidGlass ? 'liquid' : 'flat';
+      },
+    },
+    windowUI,
+    getState: () => state,
+    save: () => {},
+    render: () => {},
+    doc,
+  });
+
+  chrome.applyWindowChrome();
+  await flushMicrotasks();
+  assert.equal(root.dataset.themePack, 'cyberpunk-hologram');
+  assert.equal(root.dataset.theme, 'dark');
+  assert.equal(root.dataset.resolvedTheme, 'dark');
+  assert.equal(surfaceCalls.length, 1);
+  assert.equal(surfaceCalls[0].liquidGlass, false);
+  assert.equal(surfaceCalls[0].surface, 'flat');
+  assert.equal(surfaceCalls[0].theme, 'dark');
+  assert.equal(surfaceCalls[0].customBg, null);
+  assert.equal(surfaceCalls[0].opacity, 0.3);
+  assert.equal(root.dataset.surface, 'flat');
+  assert.equal(root.dataset.nativeGlass, 'off');
+  assert.equal(chrome.resolvedSurfaceStyle(), 'flat');
+  assert.equal(chrome.shouldShowShadowToggle(), true);
+  assert.equal(root.style.getPropertyValue('--panel-top'), '');
+  assert.equal(root.style.getPropertyValue('--panel-bottom'), '');
+  assert.equal(root.style.getPropertyValue('--opacity'), '0.3');
+
+  // Mini mode would normally get glass as well; the preset keeps it flat.
+  windowUI.mode = 'mini';
+  chrome.applyWindowChrome();
+  await flushMicrotasks();
+  assert.equal(surfaceCalls.at(-1).liquidGlass, false);
+  assert.equal(root.dataset.surface, 'flat');
+  assert.equal(root.dataset.nativeGlass, 'off');
+
+  // Back on the default preset the user's own choices return untouched.
+  state.settings.themeId = 'default';
+  windowUI.mode = 'panel';
+  chrome.applyWindowChrome();
+  await flushMicrotasks();
+  assert.equal(root.dataset.themePack, 'default');
+  assert.equal(root.dataset.theme, 'light');
+  assert.equal(root.dataset.resolvedTheme, 'light');
+  assert.equal(surfaceCalls.at(-1).liquidGlass, true);
+  assert.equal(surfaceCalls.at(-1).theme, 'light');
+  assert.equal(surfaceCalls.at(-1).customBg, '#dceaff');
+  assert.equal(root.style.getPropertyValue('--panel-top'), '220, 234, 255');
+  assert.equal(root.style.getPropertyValue('--panel-bottom'), '220, 234, 255');
+  assert.equal(root.style.getPropertyValue('--opacity'), '0.7');
+  assert.equal(root.dataset.surface, 'liquid');
+  assert.equal(root.dataset.nativeGlass, 'liquid');
+  assert.equal(chrome.shouldShowShadowToggle(), false);
+});
+
+test('opacity resolves per theme preset: remembered value, then preset default, while the default preset keeps the slider value', async () => {
+  const platform = detectPlatform({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', hasTauriInternals: true });
+  const doc = createFakeDoc();
+  const root = doc.documentElement;
+  const state = createTestState({ themeId: 'cyberpunk-hologram' });
+  const calls = [];
+  const chrome = createWindowChromeController({
+    platform,
+    bridge: {
+      invoke: () => {},
+      appWindow: null,
+      setIgnoreCursorEvents: () => {},
+      async setWindowSurface(payload) {
+        calls.push(payload);
+        return 'flat';
+      },
+    },
+    windowUI: { mode: 'panel', transitioning: false },
+    getState: () => state,
+    save: () => {},
+    render: () => {},
+    doc,
+  });
+  const cssOpacity = () => root.style.getPropertyValue('--opacity');
+
+  // Untouched: the preset's own default.
+  chrome.applyWindowChrome();
+  await flushMicrotasks();
+  assert.equal(cssOpacity(), '0.3');
+  assert.equal(calls[0].opacity, 0.3);
+  assert.equal(chrome.resolvedOpacity(), 0.3);
+
+  // A value the user slid for this theme wins over the preset default.
+  state.settings.themeOpacity = { 'cyberpunk-hologram': 0.55 };
+  chrome.applyWindowChrome();
+  assert.equal(cssOpacity(), '0.55');
+
+  // Corrupt remembered values are skipped instead of leaking into CSS.
+  for (const invalid of ['nope', null, Number.NaN, {}, '']) {
+    state.settings.themeOpacity = { 'cyberpunk-hologram': invalid };
+    chrome.applyWindowChrome();
+    assert.equal(cssOpacity(), '0.3', `themeOpacity ${JSON.stringify(invalid)} must be skipped`);
+  }
+  state.settings.themeOpacity = 'not-a-map';
+  chrome.applyWindowChrome();
+  assert.equal(cssOpacity(), '0.3');
+
+  // The default preset ignores remembered values and keeps the global slider value.
+  state.settings.themeId = 'default';
+  state.settings.themeOpacity = { default: 0.9, 'cyberpunk-hologram': 0.55 };
+  state.settings.opacity = 0.42;
+  chrome.applyWindowChrome();
+  assert.equal(cssOpacity(), '0.42');
+  assert.equal(chrome.resolvedOpacity(), 0.42);
+
+  // Switching back restores that theme's remembered value.
+  state.settings.themeId = 'cyberpunk-hologram';
+  chrome.applyWindowChrome();
+  assert.equal(cssOpacity(), '0.55');
+
+  // Unknown ids behave exactly like the default preset.
+  state.settings.themeId = 'removed-in-a-later-version';
+  chrome.applyWindowChrome();
+  assert.equal(root.dataset.themePack, 'default');
+  assert.equal(cssOpacity(), '0.42');
+});
+
+test('mobile stays fully opaque and still forwards the forced dark theme without a custom background', async () => {
+  const platform = detectPlatform({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)', hasTauriInternals: true });
+  const doc = createFakeDoc();
+  const state = createTestState({ appearance: 'light', customBg: '220, 234, 255', themeId: 'cyberpunk-hologram' });
+  const calls = [];
+  const chrome = createWindowChromeController({
+    platform,
+    bridge: {
+      invoke: () => {},
+      appWindow: null,
+      setIgnoreCursorEvents: () => {},
+      async setWindowSurface(payload) {
+        calls.push(payload);
+        return 'flat';
+      },
+    },
+    windowUI: { mode: 'panel', transitioning: false },
+    getState: () => state,
+    save: () => {},
+    render: () => {},
+    doc,
+  });
+
+  chrome.applyWindowChrome();
+  await flushMicrotasks();
+  assert.equal(doc.documentElement.style.getPropertyValue('--opacity'), '1');
+  assert.equal(chrome.resolvedOpacity(), 1);
+  assert.equal(doc.documentElement.dataset.themePack, 'cyberpunk-hologram');
+  assert.equal(doc.documentElement.dataset.theme, 'dark');
+  assert.equal(calls[0].theme, 'dark');
+  assert.equal(calls[0].customBg, null);
+  assert.equal(doc.documentElement.style.getPropertyValue('--panel-top'), '');
+});

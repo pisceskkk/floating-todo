@@ -48,7 +48,7 @@ Focused on **Today / Tomorrow / Day After** · Available on **macOS / Windows / 
 
 ### 3. Multi-Mode Floating Window + Native Platform Polish
 - **Five seamless window modes**: Full panel, auto-compact mode on resize, floating **Mini bar**, expandable **3-recent-tasks** preview (with inline completion), and **Quick Capture** popover—smartly expanding away from screen edges.
-- **Native macOS vibrancy**: Directly manages `NSVisualEffectView` for pixel-aligned corner radius and inset blur, running in macOS Accessory mode (menu bar only, no Dock clutter).
+- **Native macOS Liquid Glass**: On macOS 26+ the system Liquid Glass (`NSGlassEffectView`) is enabled automatically with pixel-aligned corner radius and inset clipping, falling back to a flat shadow on older versions; runs in macOS Accessory mode (menu bar only, no Dock clutter).
 - **Windows desktop-layer pinning**: Attach the widget to the Windows desktop layer (`WorkerW`) so it stays visible even after pressing `Win+D` (Show Desktop). Supports flat/shadow styling, opacity control, and custom background colors.
 - **Mouse click-through**: Let clicks pass right through the floating widget to apps underneath, and toggle interactivity back anytime from the system tray menu.
 
@@ -106,7 +106,7 @@ Powered by local **SQLite (WAL mode)** and an **immutable Revision DAG**, every 
 | **Input & Classification** | Natural-language day & time parsing (`15:00`, `下午3点半`, etc.) · `+project` & `#tag` tokens (with quoted multi-word names) · Live autocomplete · Category manager & combined filtering |
 | **Ordering & Interaction** | Pointer-event drag-and-drop (WebView-safe) · Keyboard `Alt + ↑ / ↓` reordering · Touch long-press drag on mobile · Reordering scoped within incomplete/completed groups |
 | **Desktop Windowing** | Borderless 8-edge resize · Auto-compact mode · Mini bar / stack peek / 3-task preview / Quick Capture · Always-on-top · Windows desktop layer (`Win+D` persistent) · Click-through · Launch at login · System tray |
-| **Appearance** | System / Light / Dark themes · Frosted glass (macOS native `NSVisualEffectView`) & flat shadow modes · Window shadow toggle · Opacity slider (20%–95%) · Custom background tint |
+| **Appearance** | Theme presets (Liquid Glass / Cyberpunk Hologram) · System / Light / Dark · Window shadow toggle · Opacity slider (20%–95%, remembered per theme) · Custom background tint |
 | **Sync & Backup** | Local SQLite (WAL) + Revision DAG · LAN mDNS / Tailscale / Iroh P2P encrypted sync · WebDAV sync · Visual conflict resolution · JSON backup export & diff-previewed merge import |
 | **Reminders & Updates** | Local scheduled OS notifications (toggleable) · Automatic update check & one-click in-app install on desktop |
 
@@ -136,7 +136,7 @@ Download the latest release for your platform from [**GitHub Releases**](https:/
 
 | Platform | Package / Artifact | Notes |
 | :--- | :--- | :--- |
-| **macOS** | `*_aarch64.dmg` (Apple Silicon) / `*_x64.dmg` (Intel) | Native vibrancy, menu-bar Accessory mode, one-click in-app updates |
+| **macOS** | `*_aarch64.dmg` (Apple Silicon) / `*_x64.dmg` (Intel) | Native Liquid Glass (macOS 26+), menu-bar Accessory mode, one-click in-app updates |
 | **Windows** | `*_x64-setup.exe` | Desktop-layer pinning (`Win+D` persistent), silent in-app updates |
 | **Android** | `*_android-arm64.apk` | Full-screen touch UI, WebDAV / LAN / Iroh sync |
 | **iOS** | `*_ios-unsigned.ipa` | Unsigned IPA (sideload or build via Xcode), includes WidgetKit extension |

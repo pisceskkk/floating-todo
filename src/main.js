@@ -259,6 +259,7 @@ function openSettings() {
   openSettingsDialog({
     getState: () => store.state, platform, platformProfile, bridge, syncStore, classificationUI, showToast, updateChecker,
     resolvedSurfaceStyle: chromeUI.resolvedSurfaceStyle, shouldShowShadowToggle: chromeUI.shouldShowShadowToggle,
+    getOpacity: chromeUI.resolvedOpacity,
     save: () => store.save(), saveLocal: () => store.saveLocal(), applyWindowChrome: chromeUI.applyWindowChrome, render,
     openLanSettings, openSyncSettings, confirmImport,
     onImportComplete: () => { store.resetAfterImport(); chromeUI.applyWindowChrome(); render(); },

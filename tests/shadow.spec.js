@@ -50,11 +50,10 @@ test('default opacity is 70%, surface switcher is hidden, legacy frosted-glass i
   expect(await shadow(page)).not.toBe('none');
 
   await settings(page);
-  // Zero user-facing surface/backdrop style selectors in Settings.
+  // Zero user-facing surface/backdrop style selectors in Settings (the default preset is itself named 液态玻璃).
   await expect(page.locator('.settings [data-surface]')).toHaveCount(0);
   await expect(page.locator('.settings')).not.toContainText('界面样式');
   await expect(page.locator('.settings')).not.toContainText('毛玻璃');
-  await expect(page.locator('.settings')).not.toContainText('液态玻璃');
   await expect(page.locator('.settings')).not.toContainText('平面阴影');
   // Opacity slider defaults to 70%.
   await expect(page.locator('[data-opacity-label]')).toHaveText('70%');

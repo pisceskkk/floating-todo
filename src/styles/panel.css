@@ -430,7 +430,7 @@ html[data-surface="flat"] .row[data-project-color]:hover {
   align-items: center;
   justify-content: center;
   font-size: var(--fs-sm);
-  color: #fff;
+  color: var(--fill-fg);
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease,
     transform 0.14s var(--ease-spring), box-shadow 0.15s ease;

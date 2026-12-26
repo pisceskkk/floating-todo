@@ -7,6 +7,7 @@
      4. Floating modes (mini/stack/tasks/quick) & compact overrides
      5. Overlays, sticky modals, menus, popovers, toast/snackbar, drag & sync
      6. Platform-specific native visual layers (macOS, Windows, iOS, Android)
+     7. Theme presets keyed by html[data-theme-pack="<id>"] (one file per theme id)
    ========================================================================== */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
@@ -17,3 +18,4 @@
 @import "./styles/platforms/windows.css";
 @import "./styles/platforms/ios.css";
 @import "./styles/platforms/android.css";
+@import "./styles/themes/cyberpunk-hologram.css";
